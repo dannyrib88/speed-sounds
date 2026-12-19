@@ -1,0 +1,755 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sounds">
+<meta name="theme-color" content="#2f6f62">
+<title>Speed Sounds Tracker</title>
+<style>
+:root{
+  color-scheme:light;
+  --bg:#f4f1ea; --card:#fff; --ink:#1f2a2e; --muted:#6b7478; --line:#e3ddd2;
+  --brand:#2f6f62; --brand-bg:#e7f1ee;
+  --ok:#2e9e5b; --ok-bg:#e3f4ea; --no:#d2553f; --no-bg:#fbe7e2;
+  --pc:#2f6db5; --pc-bg:#e4eefa; --pcno:#c9871a; --pcno-bg:#fbf0dc;
+  --empty:#efebe3; --r:14px;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--ink);-webkit-tap-highlight-color:transparent}
+#app{max-width:1100px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 8px) 16px calc(40px + env(safe-area-inset-bottom))}
+h1,h2,h3{margin:0 0 6px;line-height:1.2}
+h2{font-size:22px} h3{font-size:18px}
+p{margin:6px 0}
+.muted{color:var(--muted)}
+.small{font-size:14px}
+
+header.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;flex-wrap:wrap}
+.brand{display:flex;gap:12px;align-items:center}
+.logo{width:46px;height:46px;border-radius:13px;background:var(--brand);color:#fff;display:grid;place-items:center;font-weight:800;font-size:19px;letter-spacing:.5px}
+h1{font-size:20px;margin:0}
+.status{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ok);display:inline-block}
+.dot.warn{background:var(--pcno)} .dot.bad{background:var(--no)}
+.pupil-pick{display:flex;align-items:center;gap:8px;font-weight:600}
+.pupil-pick select{min-width:180px;font-weight:600}
+
+nav.tabs{display:flex;gap:6px;padding:8px 0 4px;overflow-x:auto}
+nav.tabs button{flex:1;min-width:92px;padding:12px 10px;border-radius:12px;border:1px solid var(--line);background:#fff;font:inherit;font-weight:650;color:var(--ink);cursor:pointer}
+nav.tabs button.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px;margin:12px 0}
+.card.hero{background:var(--brand-bg);border-color:#cfe3dc}
+.btn{appearance:none;-webkit-appearance:none;border:1px solid var(--line);background:#fff;border-radius:12px;padding:10px 16px;font:inherit;font-weight:650;color:var(--ink);cursor:pointer;min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none}
+.btn.primary{background:var(--brand);border-color:var(--brand);color:#fff}
+.btn.big{width:100%;padding:16px;font-size:18px;margin-top:10px}
+.btn.danger{color:var(--no);border-color:#f0c9c0}
+.btn.ghost{background:transparent}
+.btn.sm{min-height:38px;padding:6px 12px;font-size:14px}
+.btn:disabled{opacity:.4}
+.btn-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+input[type=text],input[type=date],select,textarea{font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;min-height:44px;color:var(--ink);max-width:100%}
+textarea{width:100%;min-height:80px;resize:vertical}
+label.field{display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:14px}
+form.inline{display:flex;gap:8px;flex-wrap:wrap}
+form.inline input{flex:1;min-width:160px}
+
+/* sessions list */
+ul.list{list-style:none;margin:0;padding:0}
+ul.list li{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line);flex-wrap:wrap}
+ul.list li:first-child{border-top:0}
+ul.list .grow{flex:1;min-width:150px}
+.pill{display:inline-block;padding:3px 10px;border-radius:999px;font-size:13px;font-weight:650;white-space:nowrap}
+.pill.g{background:var(--ok-bg);color:#1f6b3e}
+.pill.b{background:var(--pc-bg);color:#1f4f88}
+.pill.grey{background:var(--empty);color:var(--muted)}
+
+/* assessment */
+.session-bar{position:sticky;top:0;z-index:10;background:var(--bg);padding:8px 0 4px;margin:0 -2px}
+.session-bar .inner{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.session-bar .tally{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-left:auto}
+.grid-head,.row{display:grid;grid-template-columns:minmax(90px,1fr) 2fr 2fr;gap:12px;align-items:center}
+.grid-head{padding:8px 12px 0;font-size:13px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.6px}
+.row{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:8px 10px 8px 14px;margin:8px 0;transition:background .15s}
+.row.complete{background:#fafdfb;border-color:#d5e8dc}
+.lbl{font-size:28px;font-weight:750;letter-spacing:.3px;word-break:break-word}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.opt{min-height:58px;border-radius:12px;border:2px solid var(--line);background:#fff;font:inherit;font-weight:650;font-size:16px;color:var(--muted);cursor:pointer;touch-action:manipulation;padding:4px}
+.opt:active{transform:scale(.97)}
+.opt.ok.on{background:var(--ok);border-color:var(--ok);color:#fff}
+.opt.no.on{background:var(--no);border-color:var(--no);color:#fff}
+.opt.pc.on{background:var(--pc);border-color:var(--pc);color:#fff}
+.opt.pcno.on{background:var(--pcno);border-color:var(--pcno);color:#fff}
+.grid-head .h2-pc{display:none}
+
+/* progress */
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.tile{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:12px 14px}
+.tile .n{font-size:30px;font-weight:800;line-height:1.1}
+.tile .t{font-size:13px;color:var(--muted);font-weight:600}
+.tile.secure .n{color:var(--ok)} .tile.wobbly .n{color:var(--pcno)} .tile.notyet .n{color:var(--no)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.chip{padding:6px 12px;border-radius:999px;font-weight:700;font-size:17px;border:2px solid}
+.chip.notyet{border-color:var(--no);color:var(--no);background:var(--no-bg)}
+.chip.wobbly{border-color:var(--pcno);color:#94600d;background:var(--pcno-bg)}
+.badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap}
+.badge.secure{background:var(--ok-bg);color:#1f6b3e}
+.badge.wobbly{background:var(--pcno-bg);color:#94600d}
+.badge.notyet{background:var(--no-bg);color:#a23a27}
+.badge.new{background:var(--empty);color:var(--muted)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff}
+.seg button{border:0;background:transparent;padding:8px 14px;font:inherit;font-weight:650;font-size:14px;color:var(--ink);cursor:pointer;min-height:40px}
+.seg button.on{background:var(--brand);color:#fff}
+.heat-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;margin-top:10px}
+table.heat{border-collapse:separate;border-spacing:3px;font-size:14px}
+table.heat th{font-size:11px;font-weight:650;color:var(--muted);white-space:nowrap;padding:0 2px}
+table.heat th.dh{writing-mode:vertical-rl;transform:rotate(180deg);height:58px;text-align:left}
+table.heat .sticky{position:sticky;left:0;background:#fff;z-index:1}
+table.heat td.sn{font-size:17px;font-weight:700;padding-right:8px;white-space:nowrap}
+table.heat td.st{padding:0 4px;text-align:center}
+td.cell{width:30px;height:30px;padding:0}
+.cv{display:flex;flex-direction:column;gap:2px;height:30px;width:30px}
+.cv i{flex:1;border-radius:5px;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:11px;font-weight:800}
+.cv i.sy{background:var(--ok)} .cv i.sn{background:var(--no-bg);color:var(--no)}
+.cv i.py{background:var(--pc)} .cv i.pn{background:var(--pcno-bg);color:var(--pcno)}
+.cv i.e{background:var(--empty)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin-top:8px;align-items:center}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.legend i{width:14px;height:14px;border-radius:4px;display:inline-block}
+svg.trend{width:100%;height:auto;display:block}
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+
+/* sounds manager */
+.snd-item{display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}
+.snd-item:first-child{border-top:0}
+.snd-item input{flex:1;font-size:18px;font-weight:700}
+.icon-btn{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:#fff;font-size:18px;cursor:pointer;color:var(--ink)}
+.icon-btn:disabled{opacity:.3}
+
+.banner{border-radius:var(--r);padding:12px 14px;margin:10px 0;font-size:15px}
+.banner.warn{background:var(--pcno-bg);border:1px solid #f0d7a8}
+.banner.info{background:var(--pc-bg);border:1px solid #c7dbf3}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:999px;font-weight:600;font-size:15px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:50}
+.toast.show{opacity:.95}
+.empty{text-align:center;padding:30px 16px}
+.dlg{position:fixed;inset:0;background:rgba(20,28,30,.45);display:flex;align-items:center;justify-content:center;padding:16px;z-index:60}
+.dlg[hidden]{display:none}
+.dlg .box{background:#fff;border-radius:16px;padding:20px;max-width:560px;width:100%;max-height:90vh;overflow:auto;box-shadow:0 10px 40px rgba(0,0,0,.2)}
+.dlg .msg{white-space:pre-line;font-size:17px;margin:0 0 16px}
+.dlg textarea{font:13px/1.4 ui-monospace,Menlo,monospace;min-height:220px;margin-bottom:12px}
+.dlg .btn-row{justify-content:flex-end}
+.btn.danger-fill{background:var(--no);border-color:var(--no);color:#fff}
+
+.opts .cap{display:none;grid-column:1/-1;font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:-4px}
+@media (max-width:640px){
+  #app{padding-left:10px;padding-right:10px}
+  .grid-head{display:none}
+  .row{grid-template-columns:1fr 1fr;gap:8px;padding:10px}
+  .row .snd{grid-column:1/-1;display:flex;align-items:baseline;gap:8px}
+  .row .opts{grid-template-columns:1fr 1fr}
+  .opt{min-height:52px;font-size:14px}
+  .opts .cap{display:block}
+  .two-col{grid-template-columns:1fr}
+  .lbl{font-size:26px}
+  .session-bar .tally{margin-left:0}
+}
+@media print{nav.tabs,.btn,.seg{display:none!important} body{background:#fff}}
+</style>
+</head>
+<body>
+<div id="nojs" style="max-width:560px;margin:40px auto;padding:20px;background:#fff;border:1px solid #e3ddd2;border-radius:14px;font:17px/1.5 -apple-system,sans-serif;color:#1f2a2e">
+<h2 style="margin:0 0 8px">Speed Sounds Tracker</h2>
+<p>This preview can’t run the app. On iPad and iPhone, files opened from Files, Messages, Mail or AirDrop show in a preview that switches apps like this off.</p>
+<p>Open it from its web link in Safari instead, then tap <strong>Share → Add to Home Screen</strong>.</p>
+</div>
+<div id="app"></div>
+<div id="dlg" class="dlg" hidden><div class="box" role="dialog" aria-modal="true"><p class="msg" id="dlg-msg"></p><textarea id="dlg-text" readonly hidden></textarea><div class="btn-row" id="dlg-btns"></div></div></div>
+<div id="toast" class="toast"></div>
+<script id="embedded-data" type="application/json">null</script>
+<script>
+(function () {
+'use strict';
+
+// Snapshot of the page as loaded, so "Save app with data" can write a copy of itself.
+var SOURCE = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+var nojs = document.getElementById('nojs'); if (nojs) nojs.remove();
+
+
+var KEY = 'speedSoundsTracker.v1';
+var UI_KEY = 'speedSoundsTracker.ui';
+var APP_ID = 'speed-sounds-tracker';
+var DEFAULT_SOUNDS = ['ay','ea','igh','ow (blow)','oo (zoo)','oo (book)','ar','or','air','er','ou','oy','ai','ee','ur','aw','oi','ir','ew','oa','ear','ow (cow)','ure','are','ire','a-e','i-e','o-e','u-e','e-e'];
+
+var $app = document.getElementById('app');
+
+/* ---------- helpers ---------- */
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+function pad(n) { return String(n).padStart(2, '0'); }
+function today() { var d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+function toDate(iso) { var p = iso.split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]); }
+function fmtDate(iso) { return toDate(iso).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }); }
+function fmtShort(iso) { return toDate(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); }
+function fmtUK(iso) { var p = iso.split('-'); return p[2] + '/' + p[1] + '/' + p[0]; }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function isSet(v) { return v === true || v === false; }
+function pct(a, b) { return b ? Math.round(100 * a / b) + '%' : '–'; }
+function plural(n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); }
+function daysAgo(ts) { return Math.floor((Date.now() - ts) / 86400000); }
+function toast(msg) {
+  var t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast._t); toast._t = setTimeout(function () { t.classList.remove('show'); }, 2200);
+}
+
+/* ---------- in-page dialogs ---------- */
+function dialog(msg, buttons, text) {
+  return new Promise(function (resolve) {
+    var d = document.getElementById('dlg'), btns = document.getElementById('dlg-btns'), ta = document.getElementById('dlg-text');
+    document.getElementById('dlg-msg').textContent = msg;
+    ta.hidden = text == null; ta.value = text == null ? '' : text;
+    btns.innerHTML = '';
+    buttons.forEach(function (b) {
+      var el = document.createElement('button'); el.className = 'btn ' + (b.cls || ''); el.textContent = b.label;
+      el.addEventListener('click', function (e) {
+        e.stopPropagation();
+        if (b.copy) { copyText(text, el); return; }
+        d.hidden = true; resolve(b.value);
+      });
+      btns.appendChild(el);
+    });
+    d.hidden = false;
+    var last = btns.lastChild; if (last) last.focus();
+  });
+}
+function ask(msg, okLabel, danger) {
+  return dialog(msg, [{ label: 'Cancel', value: false }, { label: okLabel || 'OK', value: true, cls: danger ? 'danger-fill' : 'primary' }]);
+}
+function tell(msg) { return dialog(msg, [{ label: 'OK', value: true, cls: 'primary' }]); }
+function copyText(text, el) {
+  var done = function () { el.textContent = 'Copied ✓'; };
+  try {
+    navigator.clipboard.writeText(text).then(done, function () { selectFallback(); });
+  } catch (e) { selectFallback(); }
+  function selectFallback() { var ta = document.getElementById('dlg-text'); ta.focus(); ta.select(); el.textContent = 'Selected – copy it now'; }
+}
+
+/* ---------- file saving ---------- */
+function download(name, text, type) {
+  var blob = new Blob([text], { type: type || 'text/plain;charset=utf-8' });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a'); a.href = url; a.download = name;
+  document.body.appendChild(a); a.click();
+  setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 4000);
+  toast('Saved ' + name);
+  return Promise.resolve(true);
+}
+
+/* ---------- storage ---------- */
+function storageWorks() {
+  try { localStorage.setItem('__sst', '1'); localStorage.removeItem('__sst'); return true; } catch (e) { return false; }
+}
+function valid(d) { return d && d.app === APP_ID && Array.isArray(d.sounds) && Array.isArray(d.pupils) && Array.isArray(d.sessions); }
+function freshDb() {
+  return { app: APP_ID, version: 1, savedAt: 0, lastBackupAt: 0,
+    sounds: DEFAULT_SOUNDS.map(function (l) { return { id: uid(), label: l, archived: false }; }),
+    pupils: [], sessions: [] };
+}
+function readLocal() {
+  if (!canStore) return null;
+  try { var d = JSON.parse(localStorage.getItem(KEY)); return valid(d) ? d : null; } catch (e) { return null; }
+}
+
+var canStore = storageWorks();
+function readEmbedded() {
+  try { var d = JSON.parse(document.getElementById('embedded-data').textContent); return valid(d) ? d : null; } catch (e) { return null; }
+}
+var embedded = readEmbedded(), local = readLocal(), loadedFromFile = false;
+var db;
+if (embedded && (!local || (embedded.savedAt || 0) > (local.savedAt || 0))) { db = embedded; loadedFromFile = true; }
+else db = local || freshDb();
+
+function save() {
+  db.savedAt = Date.now();
+  if (canStore) {
+    try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { canStore = false; }
+  }
+}
+if (loadedFromFile) save();
+if (navigator.storage && navigator.storage.persist) { try { navigator.storage.persist(); } catch (e) {} }
+
+var ui = { tab: 'assess', pupilId: null, sessionId: null, heat: 'both' };
+try { Object.assign(ui, JSON.parse(localStorage.getItem(UI_KEY)) || {}); } catch (e) {}
+function saveUi() { if (canStore) try { localStorage.setItem(UI_KEY, JSON.stringify(ui)); } catch (e) {} }
+if (!db.pupils.some(function (p) { return p.id === ui.pupilId; })) ui.pupilId = db.pupils.length ? db.pupils[0].id : null;
+
+/* ---------- data helpers ---------- */
+function pupil() { return db.pupils.find(function (p) { return p.id === ui.pupilId; }); }
+function soundById(id) { return db.sounds.find(function (s) { return s.id === id; }); }
+function activeSounds() { return db.sounds.filter(function (s) { return !s.archived; }); }
+function pupilSessions(pid) {
+  return db.sessions.filter(function (s) { return s.pupilId === pid; })
+    .sort(function (a, b) { return a.date.localeCompare(b.date) || a.created - b.created; });
+}
+function hasData(pid, soundId) {
+  return pupilSessions(pid).some(function (s) { var r = s.results[soundId]; return r && (isSet(r.s) || isSet(r.p)); });
+}
+// Sounds shown for a pupil's history: active ones, plus removed ones that still have results.
+function reportSounds(pid) {
+  return db.sounds.filter(function (s) { return !s.archived || hasData(pid, s.id); });
+}
+function sessionSummary(ses, soundIds) {
+  var m = { n: 0, c: 0, pn: 0, pc: 0 };
+  Object.keys(ses.results).forEach(function (id) {
+    if (soundIds && soundIds.indexOf(id) < 0) return;
+    var r = ses.results[id];
+    if (isSet(r.s)) { m.n++; if (r.s) m.c++; }
+    if (isSet(r.p)) { m.pn++; if (r.p) m.pc++; }
+  });
+  return m;
+}
+// How secure is a sound? Looks at the last 5 sessions in which it was assessed.
+function statusFor(pid, soundId, key) {
+  var vals = [];
+  pupilSessions(pid).forEach(function (ses) { var r = ses.results[soundId]; if (r && isSet(r[key])) vals.push(r[key]); });
+  var recent = vals.slice(-5), n = recent.length, k = recent.filter(Boolean).length, st;
+  if (n < 2) st = 'new';
+  else if (k / n >= 0.8 && recent[n - 1]) st = 'secure';
+  else if (k / n <= 0.2) st = 'notyet';
+  else st = 'wobbly';
+  return { st: st, n: n, k: k, total: vals.length };
+}
+var STATUS_LABEL = { secure: 'Secure', wobbly: 'Wobbly', notyet: 'Not yet', new: 'Too early' };
+
+/* ---------- rendering ---------- */
+function render(keepScroll) {
+  var y = window.scrollY;
+  $app.innerHTML = header() + tabs() + '<main>' + view() + '</main>';
+  if (keepScroll) window.scrollTo(0, y);
+  var hw = document.querySelector('.heat-wrap'); if (hw) hw.scrollLeft = hw.scrollWidth;
+  saveUi();
+}
+
+function header() {
+  var opts = db.pupils.map(function (p) {
+    return '<option value="' + p.id + '"' + (p.id === ui.pupilId ? ' selected' : '') + '>' + esc(p.name) + '</option>';
+  }).join('');
+  return '<header class="top"><div class="brand"><div><h1>Speed Sounds Tracker</h1>' +
+    '<div class="status">' + storageStatus() + '</div></div></div>' +
+    (db.pupils.length ? '<label class="pupil-pick">Pupil <select data-change="pickPupil">' + opts + '</select></label>' : '') +
+    '</header>';
+}
+function storageStatus() {
+  if (!canStore) return '<span class="dot bad"></span> Not saving on this device – back up after each session (Data tab)';
+  var b = db.lastBackupAt, txt, cls = '';
+  if (!db.sessions.length) txt = 'Saved on this device';
+  else if (!b) { txt = 'Saved on this device · no backup yet'; cls = 'warn'; }
+  else { var d = daysAgo(b); txt = 'Saved on this device · backed up ' + (d === 0 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago'); if (d > 7) cls = 'warn'; }
+  return '<span class="dot ' + cls + '"></span> ' + txt;
+}
+function tabs() {
+  var t = [['assess', 'Assess'], ['progress', 'Progress'], ['pupils', 'Pupils'], ['sounds', 'Sounds'], ['data', 'Data']];
+  return '<nav class="tabs">' + t.map(function (x) {
+    return '<button class="' + (ui.tab === x[0] ? 'on' : '') + '" data-action="tab" data-tab="' + x[0] + '">' + x[1] + '</button>';
+  }).join('') + '</nav>';
+}
+function view() {
+  switch (ui.tab) {
+    case 'progress': return viewProgress();
+    case 'pupils': return viewPupils();
+    case 'sounds': return viewSounds();
+    case 'data': return viewData();
+    default: return viewAssess();
+  }
+}
+
+function noPupil() {
+  return '<section class="card empty"><h2>Add a pupil to get started</h2>' +
+    '<p class="muted">Initials or a nickname are fine – this stays on this device.</p>' +
+    '<form class="inline" data-submit="addPupil" style="max-width:420px;margin:14px auto 0"><input type="text" name="name" placeholder="e.g. J.S." autocomplete="off" required><button class="btn primary">Add pupil</button></form></section>';
+}
+
+/* Assess */
+function viewAssess() {
+  var p = pupil(); if (!p) return noPupil();
+  var ses = ui.sessionId && db.sessions.find(function (s) { return s.id === ui.sessionId && s.pupilId === p.id; });
+  if (ses) return viewSession(ses);
+  var list = pupilSessions(p.id).slice().reverse();
+  var todays = list.find(function (s) { return s.date === today(); });
+  var h = '<section class="card hero"><h2>' + esc(p.name) + '</h2><p class="muted">' + plural(list.length, 'session') + ' logged' +
+    (list.length ? ' · last on ' + fmtDate(list[0].date) : '') + '</p>' +
+    (todays
+      ? '<button class="btn primary big" data-action="openSession" data-id="' + todays.id + '">Continue today’s session</button>' +
+        '<button class="btn ghost" style="margin-top:6px" data-action="newSession">Start another session today</button>'
+      : '<button class="btn primary big" data-action="newSession">Start today’s session</button>') +
+    '</section>';
+  h += '<section class="card"><h3>Previous sessions</h3>';
+  if (!list.length) h += '<p class="muted">None yet.</p>';
+  else {
+    h += '<ul class="list">' + list.map(function (s) {
+      var m = sessionSummary(s);
+      return '<li><div class="grow"><strong>' + fmtDate(s.date) + '</strong>' + (s.note ? '<div class="muted small">' + esc(s.note) + '</div>' : '') + '</div>' +
+        '<span class="pill g">Said ' + m.c + '/' + m.n + '</span><span class="pill b">Card ' + m.pc + '/' + m.pn + '</span>' +
+        '<button class="btn sm" data-action="openSession" data-id="' + s.id + '">Open</button>' +
+        '<button class="btn sm danger" data-action="deleteSession" data-id="' + s.id + '">Delete</button></li>';
+    }).join('') + '</ul>';
+  }
+  return h + '</section>';
+}
+
+function viewSession(ses) {
+  var sounds = activeSounds();
+  // keep showing removed sounds that were already logged in this session
+  db.sounds.forEach(function (s) { if (s.archived && ses.results[s.id]) sounds.push(s); });
+  var m = sessionSummary(ses);
+  var done = sounds.filter(function (s) { var r = ses.results[s.id]; return r && isSet(r.s) && isSet(r.p); }).length;
+  var h = '<div class="session-bar"><div class="inner">' +
+    '<button class="btn sm ghost" data-action="closeSession">‹ Sessions</button>' +
+    '<input type="date" value="' + ses.date + '" data-change="sessionDate" aria-label="Session date">' +
+    '<div class="tally"><span class="pill g">Said ' + m.c + '/' + m.n + '</span><span class="pill b">Card ' + m.pc + '/' + m.pn + '</span>' +
+    '<span class="pill grey">' + done + '/' + sounds.length + ' done</span></div></div>' +
+    '<div class="grid-head"><span>Sound</span><span>Said the sound</span><span>Picture card</span></div></div>';
+  h += sounds.map(function (s) {
+    var r = ses.results[s.id] || {};
+    function b(k, v, cls, text) {
+      return '<button class="opt ' + cls + (r[k] === v ? ' on' : '') + '" data-action="set" data-sound="' + s.id + '" data-k="' + k + '" data-v="' + (v ? 1 : 0) + '">' + text + '</button>';
+    }
+    return '<div class="row' + (isSet(r.s) && isSet(r.p) ? ' complete' : '') + '">' +
+      '<div class="snd"><span class="lbl">' + esc(s.label) + '</span></div>' +
+      '<div class="opts"><span class="cap">Said the sound</span>' + b('s', true, 'ok', '✓ Correct') + b('s', false, 'no', '✗ Incorrect') + '</div>' +
+      '<div class="opts"><span class="cap">Picture card</span>' + b('p', true, 'pc', '✓ Knew it') + b('p', false, 'pcno', '✗ Didn’t') + '</div>' +
+      '</div>';
+  }).join('');
+  h += '<section class="card"><label class="field">Notes for this session (optional)<textarea data-change="sessionNote" placeholder="e.g. tired today, used sound mat">' + esc(ses.note || '') + '</textarea></label></section>' +
+    '<button class="btn primary big" data-action="closeSession">Finish session</button>';
+  return h;
+}
+
+/* Progress */
+function viewProgress() {
+  var p = pupil(); if (!p) return noPupil();
+  var sessions = pupilSessions(p.id);
+  if (!sessions.length) return '<section class="card empty"><h2>No sessions yet for ' + esc(p.name) + '</h2><p class="muted">Log a session on the Assess tab and progress will appear here.</p></section>';
+  var sounds = reportSounds(p.id);
+  var stats = sounds.map(function (s) { return { s: s, said: statusFor(p.id, s.id, 's'), card: statusFor(p.id, s.id, 'p') }; });
+  var count = { secure: 0, wobbly: 0, notyet: 0, new: 0 };
+  stats.forEach(function (x) { if (!x.s.archived) count[x.said.st]++; });
+  var last = sessions[sessions.length - 1], lm = sessionSummary(last);
+
+  var h = '<section class="card"><h2>' + esc(p.name) + '</h2><p class="muted">' + plural(sessions.length, 'session') + ' from ' + fmtDate(sessions[0].date) + ' to ' + fmtDate(last.date) + '</p>' +
+    '<div class="tiles" style="margin-top:10px">' +
+    '<div class="tile secure"><div class="n">' + count.secure + '</div><div class="t">Secure sounds</div></div>' +
+    '<div class="tile wobbly"><div class="n">' + count.wobbly + '</div><div class="t">Wobbly sounds</div></div>' +
+    '<div class="tile notyet"><div class="n">' + count.notyet + '</div><div class="t">Not yet</div></div>' +
+    '<div class="tile"><div class="n">' + pct(lm.c, lm.n) + '</div><div class="t">Said correctly last session</div></div>' +
+    '<div class="tile"><div class="n">' + pct(lm.pc, lm.pn) + '</div><div class="t">Picture cards last session</div></div>' +
+    '</div><p class="muted small" style="margin-top:10px">Secure = said correctly in at least 4 of the last 5 sessions, including the latest. Not yet = right in 1 or fewer of the last 5. Too early = fewer than 2 sessions so far.</p></section>';
+
+  var focus = stats.filter(function (x) { return !x.s.archived && (x.said.st === 'notyet' || x.said.st === 'wobbly'); })
+    .sort(function (a, b) { return (a.said.k / a.said.n) - (b.said.k / b.said.n); });
+  h += '<section class="card"><h3>Focus on next</h3>' + (focus.length
+    ? '<p class="muted small">Sounds not secure yet, weakest first.</p><div class="chips">' + focus.map(function (x) {
+        return '<span class="chip ' + x.said.st + '">' + esc(x.s.label) + '</span>'; }).join('') + '</div>'
+    : '<p class="muted">Nothing flagged – every sound with enough sessions is secure.</p>') + '</section>';
+
+  h += '<section class="card"><div class="btn-row" style="justify-content:space-between"><h3 style="margin:0">Sound by session</h3>' +
+    '<div class="seg">' + [['both', 'Both'], ['s', 'Said the sound'], ['p', 'Picture card']].map(function (x) {
+      return '<button class="' + (ui.heat === x[0] ? 'on' : '') + '" data-action="heat" data-v="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div></div>' +
+    '<div class="heat-wrap"><table class="heat"><thead><tr><th class="sticky"></th><th>Said</th><th>Card</th>' +
+    sessions.map(function (s) { return '<th class="dh">' + fmtShort(s.date) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+    stats.map(function (x) {
+      return '<tr><td class="sn sticky">' + esc(x.s.label) + (x.s.archived ? ' <span class="muted small">(removed)</span>' : '') + '</td>' +
+        '<td class="st"><span class="badge ' + x.said.st + '" title="' + x.said.k + '/' + x.said.n + ' recent">' + STATUS_LABEL[x.said.st] + '</span></td>' +
+        '<td class="st"><span class="badge ' + x.card.st + '" title="' + x.card.k + '/' + x.card.n + ' recent">' + STATUS_LABEL[x.card.st] + '</span></td>' +
+        sessions.map(function (ses) {
+          var r = ses.results[x.s.id] || {}, parts = [];
+          if (ui.heat !== 'p') parts.push(r.s === true ? '<i class="sy"></i>' : r.s === false ? '<i class="sn">✗</i>' : '<i class="e"></i>');
+          if (ui.heat !== 's') parts.push(r.p === true ? '<i class="py"></i>' : r.p === false ? '<i class="pn">✗</i>' : '<i class="e"></i>');
+          return '<td class="cell"><div class="cv">' + parts.join('') + '</div></td>';
+        }).join('') + '</tr>';
+    }).join('') + '</tbody></table></div>' +
+    '<div class="legend">' +
+    (ui.heat !== 'p' ? '<span><i style="background:var(--ok)"></i>Said correctly</span><span><i style="background:var(--no-bg);border:1px solid var(--no)"></i>Said incorrectly</span>' : '') +
+    (ui.heat !== 's' ? '<span><i style="background:var(--pc)"></i>Knew picture card</span><span><i style="background:var(--pcno-bg);border:1px solid var(--pcno)"></i>Didn’t know card</span>' : '') +
+    '<span><i style="background:var(--empty)"></i>Not assessed</span>' +
+    (ui.heat === 'both' ? '<span>Top half = said the sound, bottom half = picture card</span>' : '') + '</div></section>';
+
+  h += '<section class="card"><h3>Score per session</h3>' + trendSvg(sessions) +
+    '<div class="legend"><span><i style="background:var(--ok)"></i>Said the sound (% correct)</span><span><i style="background:var(--pc)"></i>Picture card (% known)</span></div></section>';
+
+  var gap = stats.filter(function (x) { return !x.s.archived && x.card.n >= 2 && x.said.n >= 2 && (x.card.k / x.card.n) - (x.said.k / x.said.n) >= 0.4; });
+  if (gap.length) {
+    h += '<section class="card"><h3>Knows the picture, not yet the sound</h3><p class="muted small">Recognises the picture card much more often than the sound is said from the letters.</p><div class="chips">' +
+      gap.map(function (x) { return '<span class="chip wobbly">' + esc(x.s.label) + '</span>'; }).join('') + '</div></section>';
+  }
+  return h;
+}
+
+function trendSvg(sessions) {
+  var W = 680, H = 230, L = 42, R = 14, T = 14, B = 30, n = sessions.length;
+  var pts = sessions.map(function (s) { var m = sessionSummary(s); return { d: s.date, s: m.n ? m.c / m.n : null, p: m.pn ? m.pc / m.pn : null }; });
+  function x(i) { return n === 1 ? (L + (W - L - R) / 2) : L + i * (W - L - R) / (n - 1); }
+  function y(v) { return T + (1 - v) * (H - T - B); }
+  var g = '';
+  [0, 0.25, 0.5, 0.75, 1].forEach(function (v) {
+    g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="#e3ddd2" stroke-width="1"/>' +
+      '<text x="' + (L - 8) + '" y="' + (y(v) + 4) + '" text-anchor="end" font-size="12" fill="#6b7478">' + (v * 100) + '%</text>';
+  });
+  function line(key, color) {
+    var d = '', out = '';
+    pts.forEach(function (p, i) {
+      if (p[key] == null) return;
+      d += (d ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(p[key]).toFixed(1) + ' ';
+      out += '<circle cx="' + x(i).toFixed(1) + '" cy="' + y(p[key]).toFixed(1) + '" r="4.5" fill="' + color + '"><title>' + fmtShort(p.d) + ': ' + Math.round(p[key] * 100) + '%</title></circle>';
+    });
+    return '<path d="' + d + '" fill="none" stroke="' + color + '" stroke-width="2.5" stroke-linejoin="round"/>' + out;
+  }
+  var labels = '';
+  var step = Math.max(1, Math.ceil(n / 8));
+  pts.forEach(function (p, i) {
+    if (i % step === 0 || i === n - 1) labels += '<text x="' + x(i) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="12" fill="#6b7478">' + fmtShort(p.d) + '</text>';
+  });
+  return '<svg class="trend" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Percentage correct per session">' + g + line('p', '#2f6db5') + line('s', '#2e9e5b') + labels + '</svg>';
+}
+
+/* Pupils */
+function viewPupils() {
+  var h = '<section class="card"><h3>Add a pupil</h3><p class="muted small">Initials or a nickname are best – the data never leaves this device unless you export it.</p>' +
+    '<form class="inline" data-submit="addPupil"><input type="text" name="name" placeholder="e.g. J.S." autocomplete="off" required><button class="btn primary">Add</button></form></section>';
+  h += '<section class="card"><h3>Pupils</h3>';
+  if (!db.pupils.length) h += '<p class="muted">No pupils yet.</p>';
+  else h += '<ul class="list">' + db.pupils.map(function (p) {
+    var n = pupilSessions(p.id).length;
+    return '<li><input type="text" value="' + esc(p.name) + '" data-change="renamePupil" data-id="' + p.id + '" aria-label="Pupil name" style="flex:1;min-width:140px;font-weight:700">' +
+      '<span class="pill grey">' + plural(n, 'session') + '</span>' +
+      '<button class="btn sm primary" data-action="assessPupil" data-id="' + p.id + '">Assess</button>' +
+      '<button class="btn sm danger" data-action="deletePupil" data-id="' + p.id + '">Delete</button></li>';
+  }).join('') + '</ul><p class="muted small">Tap a name to rename it.</p>';
+  return h + '</section>';
+}
+
+/* Sounds */
+function viewSounds() {
+  var act = activeSounds(), arch = db.sounds.filter(function (s) { return s.archived; });
+  var h = '<section class="card"><h3>Add a sound</h3><form class="inline" data-submit="addSound"><input type="text" name="label" placeholder="e.g. oo, ph, e-e" autocomplete="off" required><button class="btn primary">Add</button></form></section>';
+  h += '<section class="card"><h3>Sounds in the assessment (' + act.length + ')</h3><p class="muted small">This order is the order on the Assess screen. Tap a sound to rename it. Removing a sound keeps its history.</p>' +
+    act.map(function (s, i) {
+      return '<div class="snd-item"><input type="text" value="' + esc(s.label) + '" data-change="renameSound" data-id="' + s.id + '" aria-label="Sound">' +
+        '<button class="icon-btn" data-action="moveSound" data-id="' + s.id + '" data-dir="-1"' + (i === 0 ? ' disabled' : '') + ' aria-label="Move up">↑</button>' +
+        '<button class="icon-btn" data-action="moveSound" data-id="' + s.id + '" data-dir="1"' + (i === act.length - 1 ? ' disabled' : '') + ' aria-label="Move down">↓</button>' +
+        '<button class="btn sm danger" data-action="archiveSound" data-id="' + s.id + '">Remove</button></div>';
+    }).join('') + '</section>';
+  if (arch.length) {
+    h += '<section class="card"><h3>Removed sounds</h3>' + arch.map(function (s) {
+      return '<div class="snd-item"><span style="flex:1;font-size:18px;font-weight:700">' + esc(s.label) + '</span>' +
+        '<button class="btn sm" data-action="restoreSound" data-id="' + s.id + '">Put back</button></div>';
+    }).join('') + '</section>';
+  }
+  return h;
+}
+
+/* Data */
+function viewData() {
+  var p = pupil();
+  var h = '';
+  if (!canStore) h += '<div class="banner warn"><strong>This browser isn’t keeping data between visits.</strong> After each session, tap <em>Back up data</em> below, and restore that file next time.</div>';
+  if (loadedFromFile) h += '<div class="banner info">Data was loaded from inside this file (saved ' + new Date(db.savedAt).toLocaleString('en-GB') + ').</div>';
+  h += '<div class="banner info">Everything is kept only in this browser on this device. Nothing is sent anywhere unless you export or back it up. On iPad, open this page in Safari and tap <strong>Share → Add to Home Screen</strong>: it then opens like an app and its data is kept more reliably.</div>';
+  h += '<section class="card"><h3>Export results</h3><p class="muted small">CSV files open in Excel and Numbers.</p><div class="btn-row" style="margin-top:8px">' +
+    '<button class="btn" data-action="exportLong">All results – one row per sound per session</button>' +
+    (p ? '<button class="btn" data-action="exportGrid">' + esc(p.name) + ' – grid of sounds × dates</button>' : '') +
+    '</div></section>';
+  h += '<section class="card"><h3>Back up</h3><p class="muted small">A backup file protects everything if the browser’s data is cleared or the iPad is replaced. Save it to Files or iCloud Drive. The .html copy also opens with its data on a computer.</p><div class="btn-row" style="margin-top:8px">' +
+    '<button class="btn primary" data-action="saveJson">Back up data (.json)</button>' +
+    '<button class="btn" data-action="saveApp">Save app with data (.html)</button>' +
+    '<label class="btn">Restore from a backup…<input type="file" accept=".json,.html,.htm,application/json,text/html" data-change="restore" style="display:none"></label>' +
+    '</div><p class="muted small" style="margin-top:8px">Last backup: ' + (db.lastBackupAt ? new Date(db.lastBackupAt).toLocaleString('en-GB') : 'never') + ' · ' +
+    plural(db.pupils.length, 'pupil') + ', ' + plural(db.sessions.length, 'session') + '</p></section>';
+  h += '<section class="card"><h3>Start again</h3><p class="muted small">Deletes every pupil and session on this device. Make a backup first.</p><button class="btn danger" data-action="wipe">Delete all data on this device</button></section>';
+  return h;
+}
+
+/* ---------- downloads ---------- */
+function stamp() { var d = new Date(); return today() + '_' + pad(d.getHours()) + pad(d.getMinutes()); }
+function csvCell(v) { v = v == null ? '' : String(v); return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+function toCsv(rows) { return '\ufeff' + rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n'); }
+function safeName(s) { return String(s).replace(/[^\w\-]+/g, '_').replace(/^_+|_+$/g, '') || 'pupil'; }
+
+function exportLong() {
+  var rows = [['Pupil', 'Date', 'Sound', 'Said the sound', 'Said correctly (1/0)', 'Picture card', 'Knew picture card (1/0)', 'Session notes']];
+  db.pupils.forEach(function (p) {
+    pupilSessions(p.id).forEach(function (ses) {
+      db.sounds.forEach(function (s) {
+        var r = ses.results[s.id]; if (!r || (!isSet(r.s) && !isSet(r.p))) return;
+        rows.push([p.name, fmtUK(ses.date), s.label,
+          r.s === true ? 'Correct' : r.s === false ? 'Incorrect' : '', isSet(r.s) ? (r.s ? 1 : 0) : '',
+          r.p === true ? 'Knew it' : r.p === false ? 'Didn’t know' : '', isSet(r.p) ? (r.p ? 1 : 0) : '',
+          ses.note || '']);
+      });
+    });
+  });
+  download('speed-sounds-results_' + stamp() + '.csv', toCsv(rows), 'text/csv;charset=utf-8');
+}
+function exportGrid() {
+  var p = pupil(); if (!p) return;
+  var sessions = pupilSessions(p.id), sounds = reportSounds(p.id);
+  var head = ['Sound', 'Said – status', 'Card – status'];
+  sessions.forEach(function (s) { head.push(fmtUK(s.date) + ' said', fmtUK(s.date) + ' card'); });
+  var rows = [head];
+  sounds.forEach(function (snd) {
+    var r = [snd.label, STATUS_LABEL[statusFor(p.id, snd.id, 's').st], STATUS_LABEL[statusFor(p.id, snd.id, 'p').st]];
+    sessions.forEach(function (ses) { var x = ses.results[snd.id] || {}; r.push(isSet(x.s) ? (x.s ? 1 : 0) : '', isSet(x.p) ? (x.p ? 1 : 0) : ''); });
+    rows.push(r);
+  });
+  var tot = ['Total correct', '', ''];
+  sessions.forEach(function (ses) { var m = sessionSummary(ses); tot.push(m.c + '/' + m.n, m.pc + '/' + m.pn); });
+  rows.push(tot);
+  download('speed-sounds_' + safeName(p.name) + '_' + stamp() + '.csv', toCsv(rows), 'text/csv;charset=utf-8');
+}
+function appWithData() {
+  var json = JSON.stringify(db).replace(/</g, '\\u003c');
+  var re = /(<script id="embedded-data" type="application\/json">)[\s\S]*?(<\/script>)/;
+  return SOURCE.replace(re, function (_, a, b) { return a + json + b; });
+}
+function markBackedUp() { db.lastBackupAt = Date.now(); save(); }
+function parseBackup(text) {
+  text = text.trim();
+  if (text.charAt(0) === '<') {
+    var m = text.match(/<script id="embedded-data" type="application\/json">([\s\S]*?)<\/script>/);
+    if (!m) return null; text = m[1];
+  }
+  try { var d = JSON.parse(text); return valid(d) ? d : null; } catch (e) { return null; }
+}
+
+/* ---------- actions ---------- */
+function findSes() { return db.sessions.find(function (s) { return s.id === ui.sessionId; }); }
+
+var actions = {
+  tab: function (d) { ui.tab = d.tab; if (d.tab !== 'assess') ui.sessionId = null; render(); window.scrollTo(0, 0); },
+  newSession: function () {
+    var s = { id: uid(), pupilId: ui.pupilId, date: today(), created: Date.now(), results: {}, note: '' };
+    db.sessions.push(s); ui.sessionId = s.id; save(); render(); window.scrollTo(0, 0);
+  },
+  openSession: function (d) { ui.sessionId = d.id; render(); window.scrollTo(0, 0); },
+  closeSession: function () {
+    var s = findSes();
+    // drop a session that was opened but nothing was logged
+    if (s && !Object.keys(s.results).length && !s.note) { db.sessions = db.sessions.filter(function (x) { return x !== s; }); save(); }
+    else if (s) toast('Session saved');
+    ui.sessionId = null; render(); window.scrollTo(0, 0);
+  },
+  deleteSession: function (d) {
+    var s = db.sessions.find(function (x) { return x.id === d.id; }); if (!s) return;
+    ask('Delete the session on ' + fmtDate(s.date) + '? This cannot be undone.', 'Delete', true).then(function (ok) {
+      if (!ok) return;
+      db.sessions = db.sessions.filter(function (x) { return x.id !== d.id; }); save(); render(true);
+    });
+  },
+  set: function (d) {
+    var s = findSes(); if (!s) return;
+    var v = d.v === '1', r = s.results[d.sound] || {};
+    if (r[d.k] === v) delete r[d.k]; else r[d.k] = v;
+    if (isSet(r.s) || isSet(r.p)) s.results[d.sound] = r; else delete s.results[d.sound];
+    save(); render(true);
+  },
+  heat: function (d) { ui.heat = d.v; render(true); },
+  assessPupil: function (d) { ui.pupilId = d.id; ui.sessionId = null; ui.tab = 'assess'; render(); window.scrollTo(0, 0); },
+  deletePupil: function (d) {
+    var p = db.pupils.find(function (x) { return x.id === d.id; }); if (!p) return;
+    var n = pupilSessions(p.id).length;
+    ask('Delete ' + p.name + ' and their ' + plural(n, 'session') + '? This cannot be undone.', 'Delete', true).then(function (ok) {
+      if (!ok) return;
+      db.pupils = db.pupils.filter(function (x) { return x.id !== p.id; });
+      db.sessions = db.sessions.filter(function (x) { return x.pupilId !== p.id; });
+      if (ui.pupilId === p.id) ui.pupilId = db.pupils.length ? db.pupils[0].id : null;
+      save(); render(true);
+    });
+  },
+  moveSound: function (d) {
+    var act = activeSounds(), i = act.findIndex(function (s) { return s.id === d.id; }), j = i + Number(d.dir);
+    if (j < 0 || j >= act.length) return;
+    var a = db.sounds.indexOf(act[i]), b = db.sounds.indexOf(act[j]);
+    var t = db.sounds[a]; db.sounds[a] = db.sounds[b]; db.sounds[b] = t;
+    save(); render(true);
+  },
+  archiveSound: function (d) { var s = soundById(d.id); if (s) { s.archived = true; save(); render(true); toast('“' + s.label + '” removed'); } },
+  restoreSound: function (d) { var s = soundById(d.id); if (s) { s.archived = false; save(); render(true); } },
+  exportLong: exportLong,
+  exportGrid: exportGrid,
+  saveApp: function () {
+    markBackedUp();
+    download('speed-sounds-tracker_' + stamp() + '.html', appWithData(), 'text/html;charset=utf-8');
+    render(true);
+  },
+  saveJson: function () {
+    download('speed-sounds-backup_' + stamp() + '.json', JSON.stringify(db, null, 1), 'application/json').then(function (ok) {
+      if (ok) { markBackedUp(); render(true); }
+    });
+  },
+  wipe: function () {
+    ask('Delete ALL pupils and sessions on this device? This cannot be undone.\n\nMake a backup first if you might need them.', 'Delete everything', true).then(function (ok) {
+      if (!ok) return;
+      var sounds = db.sounds; db = freshDb(); db.sounds = sounds; ui.pupilId = null; ui.sessionId = null;
+      save(); render(); toast('All data deleted');
+    });
+  }
+};
+
+var changes = {
+  pickPupil: function (v) { ui.pupilId = v; ui.sessionId = null; render(); },
+  sessionDate: function (v) { var s = findSes(); if (s && /^\d{4}-\d{2}-\d{2}$/.test(v)) { s.date = v; save(); render(true); } },
+  sessionNote: function (v) { var s = findSes(); if (s) { s.note = v.trim(); save(); } },
+  renamePupil: function (v, el) { var p = db.pupils.find(function (x) { return x.id === el.dataset.id; }); v = v.trim(); if (p && v) { p.name = v; save(); render(true); } },
+  renameSound: function (v, el) { var s = soundById(el.dataset.id); v = v.trim(); if (s && v) { s.label = v; save(); } },
+  restore: function (v, el) {
+    var f = el.files && el.files[0]; if (!f) return;
+    var rd = new FileReader();
+    rd.onload = function () {
+      var d = parseBackup(String(rd.result));
+      el.value = '';
+      if (!d) { tell('That file doesn’t look like a Speed Sounds backup.'); return; }
+      ask('Replace everything on this device with this backup?\n\n' + plural(d.pupils.length, 'pupil') + ', ' + plural(d.sessions.length, 'session') +
+        (d.savedAt ? '\nSaved ' + new Date(d.savedAt).toLocaleString('en-GB') : ''), 'Restore').then(function (ok) {
+        if (!ok) return;
+        db = d; ui.pupilId = db.pupils.length ? db.pupils[0].id : null; ui.sessionId = null;
+        save(); render(); toast('Backup restored');
+      });
+    };
+    rd.readAsText(f);
+  }
+};
+
+var submits = {
+  addPupil: function (fd) {
+    var name = String(fd.get('name') || '').trim(); if (!name) return;
+    var p = { id: uid(), name: name, created: Date.now() };
+    db.pupils.push(p); ui.pupilId = p.id; save(); render(true); toast(name + ' added');
+  },
+  addSound: function (fd) {
+    var label = String(fd.get('label') || '').trim(); if (!label) return;
+    db.sounds.push({ id: uid(), label: label, archived: false }); save(); render(true); toast('“' + label + '” added');
+  }
+};
+
+document.addEventListener('click', function (e) {
+  var el = e.target.closest('[data-action]'); if (!el || el.disabled) return;
+  var fn = actions[el.dataset.action]; if (fn) { e.preventDefault(); fn(el.dataset, el); }
+});
+document.addEventListener('change', function (e) {
+  var el = e.target.closest('[data-change]'); if (!el) return;
+  var fn = changes[el.dataset.change]; if (fn) fn(el.value, el);
+});
+document.addEventListener('submit', function (e) {
+  var el = e.target.closest('[data-submit]'); if (!el) return;
+  e.preventDefault(); var fn = submits[el.dataset.submit]; if (fn) fn(new FormData(el));
+});
+
+render();
+})();
+</script>
+</body>
+</html>
