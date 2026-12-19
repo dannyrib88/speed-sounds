@@ -145,6 +145,20 @@ svg.trend{width:100%;height:auto;display:block}
 .dlg textarea{font:13px/1.4 ui-monospace,Menlo,monospace;min-height:220px;margin-bottom:12px}
 .dlg .btn-row{justify-content:flex-end}
 .btn.danger-fill{background:var(--no);border-color:var(--no);color:#fff}
+.lock{max-width:420px;margin:6vh auto 0;text-align:center}
+.lock h2{font-size:24px;margin-bottom:4px}
+.pin-dots{display:flex;justify-content:center;gap:12px;margin:22px 0 8px;min-height:20px}
+.pin-dots i{width:16px;height:16px;border-radius:50%;border:2px solid var(--brand);display:inline-block}
+.pin-dots i.on{background:var(--brand)}
+.pin-err{color:var(--no);font-weight:600;min-height:24px;margin:6px 0}
+.keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;max-width:320px;margin:10px auto 0}
+.keypad button{height:68px;border-radius:16px;border:1px solid var(--line);background:#fff;font:inherit;font-size:26px;font-weight:650;color:var(--ink);cursor:pointer;touch-action:manipulation}
+.keypad button:active{background:var(--brand-bg)}
+.keypad button.fn{font-size:16px;color:var(--muted)}
+.lock .btn.big{max-width:320px}
+.linkish{background:none;border:0;color:var(--muted);text-decoration:underline;font:inherit;font-size:15px;margin-top:16px;cursor:pointer;min-height:44px}
+.top-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#dlg-input{width:100%;font-size:22px;letter-spacing:6px;text-align:center;margin-bottom:12px}
 
 .opts .cap{display:none;grid-column:1/-1;font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:-4px}
 @media (max-width:640px){
@@ -169,15 +183,12 @@ svg.trend{width:100%;height:auto;display:block}
 <p>Open it from its web link in Safari instead, then tap <strong>Share → Add to Home Screen</strong>.</p>
 </div>
 <div id="app"></div>
-<div id="dlg" class="dlg" hidden><div class="box" role="dialog" aria-modal="true"><p class="msg" id="dlg-msg"></p><textarea id="dlg-text" readonly hidden></textarea><div class="btn-row" id="dlg-btns"></div></div></div>
+<div id="dlg" class="dlg" hidden><div class="box" role="dialog" aria-modal="true"><p class="msg" id="dlg-msg"></p><textarea id="dlg-text" readonly hidden></textarea><input id="dlg-input" type="password" inputmode="numeric" autocomplete="off" hidden><div class="btn-row" id="dlg-btns"></div></div></div>
 <div id="toast" class="toast"></div>
-<script id="embedded-data" type="application/json">null</script>
 <script>
 (function () {
 'use strict';
 
-// Snapshot of the page as loaded, so "Save app with data" can write a copy of itself.
-var SOURCE = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
 var nojs = document.getElementById('nojs'); if (nojs) nojs.remove();
 
 
@@ -207,27 +218,33 @@ function toast(msg) {
 }
 
 /* ---------- in-page dialogs ---------- */
-function dialog(msg, buttons, text) {
+function dialog(msg, buttons, text, withInput) {
   return new Promise(function (resolve) {
     var d = document.getElementById('dlg'), btns = document.getElementById('dlg-btns'), ta = document.getElementById('dlg-text');
+    var inp = document.getElementById('dlg-input');
     document.getElementById('dlg-msg').textContent = msg;
     ta.hidden = text == null; ta.value = text == null ? '' : text;
+    inp.hidden = !withInput; inp.value = '';
+    inp.onkeydown = withInput ? function (e) { if (e.key === 'Enter') { d.hidden = true; resolve(inp.value); } } : null;
     btns.innerHTML = '';
     buttons.forEach(function (b) {
       var el = document.createElement('button'); el.className = 'btn ' + (b.cls || ''); el.textContent = b.label;
       el.addEventListener('click', function (e) {
         e.stopPropagation();
         if (b.copy) { copyText(text, el); return; }
-        d.hidden = true; resolve(b.value);
+        d.hidden = true; resolve(withInput ? (b.value ? inp.value : null) : b.value);
       });
       btns.appendChild(el);
     });
     d.hidden = false;
-    var last = btns.lastChild; if (last) last.focus();
+    if (withInput) inp.focus(); else { var last = btns.lastChild; if (last) last.focus(); }
   });
 }
 function ask(msg, okLabel, danger) {
   return dialog(msg, [{ label: 'Cancel', value: false }, { label: okLabel || 'OK', value: true, cls: danger ? 'danger-fill' : 'primary' }]);
+}
+function askPin(msg) {
+  return dialog(msg, [{ label: 'Cancel', value: false }, { label: 'OK', value: true, cls: 'primary' }], null, true);
 }
 function tell(msg) { return dialog(msg, [{ label: 'OK', value: true, cls: 'primary' }]); }
 function copyText(text, el) {
@@ -265,27 +282,156 @@ function readLocal() {
 }
 
 var canStore = storageWorks();
-function readEmbedded() {
-  try { var d = JSON.parse(document.getElementById('embedded-data').textContent); return valid(d) ? d : null; } catch (e) { return null; }
-}
-var embedded = readEmbedded(), local = readLocal(), loadedFromFile = false;
-var db;
-if (embedded && (!local || (embedded.savedAt || 0) > (local.savedAt || 0))) { db = embedded; loadedFromFile = true; }
-else db = local || freshDb();
+/* ---------- PIN lock + encryption ----------
+   The data is stored encrypted (AES-GCM, key derived from the PIN with PBKDF2).
+   While unlocked it lives only in memory; locking forgets the key and the data. */
+var VAULT_KEY = 'speedSoundsTracker.vault';
+var FAIL_KEY = 'speedSoundsTracker.fails';
+var ITER = 310000;
+var AUTO_LOCK_MS = 10 * 60 * 1000;   // lock after 10 minutes without a tap
+var HIDDEN_LOCK_MS = 2 * 60 * 1000;  // or 2 minutes after leaving the app
+var hasCrypto = !!(window.crypto && crypto.subtle && window.TextEncoder);
+var te = hasCrypto ? new TextEncoder() : null, td = hasCrypto ? new TextDecoder() : null;
 
+function b64(buf) { var s = '', b = new Uint8Array(buf); for (var i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); return btoa(s); }
+function unb64(str) { var b = atob(str), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+function deriveKey(p, salt, iter) {
+  return crypto.subtle.importKey('raw', te.encode(p), 'PBKDF2', false, ['deriveKey']).then(function (k) {
+    return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: salt, iterations: iter, hash: 'SHA-256' }, k,
+      { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  });
+}
+function seal(k, salt, iter, obj) {
+  var iv = crypto.getRandomValues(new Uint8Array(12));
+  return crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, k, te.encode(JSON.stringify(obj))).then(function (ct) {
+    return { app: APP_ID, locked: 1, iter: iter, salt: b64(salt), iv: b64(iv), ct: b64(ct) };
+  });
+}
+function unseal(k, box) {
+  return crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(box.iv) }, k, unb64(box.ct)).then(function (pt) { return JSON.parse(td.decode(pt)); });
+}
+function isBox(x) { return !!(x && x.app === APP_ID && x.locked === 1 && x.ct && x.iv && x.salt); }
+function readVault() { if (!canStore) return null; try { var v = JSON.parse(localStorage.getItem(VAULT_KEY)); return isBox(v) ? v : null; } catch (e) { return null; } }
+
+var canStore = storageWorks();
+var db = null, key = null, keySalt = null;
+var vault = readVault();
+var legacy = vault ? null : readLocal();   // unencrypted data saved before the PIN lock existed
+var pin = { mode: vault ? 'unlock' : 'set', entry: '', first: '', err: '', busy: false, changing: false };
+
+var saving = Promise.resolve();
 function save() {
+  if (!db) return;
   db.savedAt = Date.now();
-  if (canStore) {
-    try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { canStore = false; }
+  if (!canStore || !key) return;
+  var k = key, salt = keySalt, snapshot = JSON.parse(JSON.stringify(db));
+  saving = saving.then(function () { return seal(k, salt, ITER, snapshot); }).then(function (box) {
+    localStorage.setItem(VAULT_KEY, JSON.stringify(box)); vault = box;
+  }).catch(function () { toast('Couldn’t save – storage may be full'); });
+}
+
+function failState() { try { return JSON.parse(localStorage.getItem(FAIL_KEY)) || { n: 0, until: 0 }; } catch (e) { return { n: 0, until: 0 }; } }
+function setFails(f) { try { localStorage.setItem(FAIL_KEY, JSON.stringify(f)); } catch (e) {} }
+
+var lastActive = Date.now(), hiddenAt = 0;
+function afterUnlock(data) {
+  db = data; lastActive = Date.now();
+  if (!db.pupils.some(function (p) { return p.id === ui.pupilId; })) ui.pupilId = db.pupils.length ? db.pupils[0].id : null;
+  if (ui.sessionId && !db.sessions.some(function (s) { return s.id === ui.sessionId; })) ui.sessionId = null;
+  pin.entry = ''; pin.first = ''; pin.err = ''; pin.busy = false; pin.changing = false;
+  render();
+}
+function tryUnlock() {
+  var f = failState();
+  if (Date.now() < f.until) { pin.err = 'Too many tries. Wait ' + Math.ceil((f.until - Date.now()) / 1000) + ' seconds.'; pin.entry = ''; render(); return; }
+  pin.busy = true; render();
+  var entered = pin.entry, salt = unb64(vault.salt);
+  deriveKey(entered, salt, vault.iter || ITER).then(function (k) {
+    return unseal(k, vault).then(function (data) {
+      key = k; keySalt = salt; setFails({ n: 0, until: 0 }); afterUnlock(data);
+    });
+  }).catch(function () {
+    var f2 = failState(); f2.n++;
+    if (f2.n >= 5) f2.until = Date.now() + 30000 * Math.pow(2, f2.n - 5);
+    setFails(f2);
+    pin.busy = false; pin.entry = ''; pin.err = 'That PIN isn’t right.' + (f2.n >= 5 ? ' Please wait before trying again.' : ''); render();
+  });
+}
+function finishSetPin(newPin) {
+  pin.busy = true; render();
+  var salt = crypto.getRandomValues(new Uint8Array(16)), wasChanging = pin.changing;
+  deriveKey(newPin, salt, ITER).then(function (k) {
+    key = k; keySalt = salt;
+    afterUnlock(db || legacy || freshDb());
+    save();
+    saving.then(function () { try { localStorage.removeItem(KEY); } catch (e) {} legacy = null; });
+    toast(wasChanging ? 'PIN changed' : 'PIN set – your data is now locked');
+  });
+}
+function pinSubmit() {
+  if (pin.busy) return;
+  if (pin.mode === 'unlock') { if (pin.entry.length) tryUnlock(); return; }
+  if (pin.mode === 'set') {
+    if (pin.entry.length < 4) { pin.err = 'Use at least 4 digits (6 is safer).'; render(); return; }
+    pin.first = pin.entry; pin.entry = ''; pin.err = ''; pin.mode = 'confirm'; render(); return;
+  }
+  if (pin.mode === 'confirm') {
+    if (pin.entry !== pin.first) { pin.err = 'Those didn’t match. Start again.'; pin.entry = ''; pin.first = ''; pin.mode = 'set'; render(); return; }
+    finishSetPin(pin.entry);
   }
 }
-if (loadedFromFile) save();
+function pinKey(k) {
+  if (pin.busy) return;
+  if (k === 'del') pin.entry = pin.entry.slice(0, -1);
+  else if (k === 'clr') pin.entry = '';
+  else if (pin.entry.length < 12) pin.entry += k;
+  render();
+}
+function lockNow() {
+  if (!key) return;
+  saving.then(function () { db = null; key = null; keySalt = null; pin.changing = false; pin.mode = 'unlock'; pin.entry = ''; pin.err = ''; render(); window.scrollTo(0, 0); });
+}
+['pointerdown', 'keydown'].forEach(function (t) { document.addEventListener(t, function () { lastActive = Date.now(); }, true); });
+setInterval(function () { if (key && Date.now() - lastActive > AUTO_LOCK_MS) lockNow(); }, 15000);
+document.addEventListener('visibilitychange', function () {
+  if (document.hidden) hiddenAt = Date.now();
+  else if (key && hiddenAt && Date.now() - hiddenAt > HIDDEN_LOCK_MS) lockNow();
+});
+document.addEventListener('keydown', function (e) {
+  if (db && !pin.changing) return;
+  if (!document.getElementById('dlg').hidden) return;
+  if (/^[0-9]$/.test(e.key)) { pinKey(e.key); e.preventDefault(); }
+  else if (e.key === 'Backspace') { pinKey('del'); e.preventDefault(); }
+  else if (e.key === 'Enter') { pinSubmit(); e.preventDefault(); }
+});
+
+function viewLock() {
+  if (!hasCrypto) return '<section class="card lock"><h2>Can’t lock data here</h2><p class="muted">This browser can’t encrypt. Open the app from its https:// web link in Safari.</p></section>';
+  if (!canStore) return '<section class="card lock"><h2>Storage is switched off</h2><p class="muted">This browser isn’t letting the app save anything (for example in Private Browsing). Open it normally in Safari.</p></section>';
+  var title, sub;
+  if (pin.mode === 'unlock') { title = 'Enter your PIN'; sub = 'Your records are locked.'; }
+  else if (pin.mode === 'set') { title = pin.changing ? 'Choose a new PIN' : 'Choose a PIN'; sub = (legacy && !pin.changing ? 'Your existing records will be locked with it. ' : '') + 'At least 4 digits – 6 is safer. If you forget it, the data can’t be recovered.'; }
+  else { title = 'Enter the PIN again'; sub = 'To make sure it’s right.'; }
+  var dots = '', n = Math.max(pin.entry.length, 4);
+  for (var i = 0; i < n; i++) dots += '<i class="' + (i < pin.entry.length ? 'on' : '') + '"></i>';
+  var keys = ['1','2','3','4','5','6','7','8','9','clr','0','del'], label = { clr: 'Clear', del: '⌫' };
+  var btnText = pin.busy ? 'Checking…' : pin.mode === 'unlock' ? 'Unlock' : pin.mode === 'set' ? 'Next' : 'Set PIN';
+  return '<section class="lock"><h1 style="font-size:20px;margin-bottom:28px">Speed Sounds Tracker</h1><h2>' + title + '</h2><p class="muted">' + sub + '</p>' +
+    '<div class="pin-dots" aria-label="' + pin.entry.length + ' digits entered">' + dots + '</div>' +
+    '<p class="pin-err" role="alert">' + esc(pin.err) + '</p>' +
+    '<div class="keypad">' + keys.map(function (k) {
+      return '<button class="' + (label[k] ? 'fn' : '') + '" data-action="pinKey" data-k="' + k + '"' + (k === 'del' ? ' aria-label="Delete"' : '') + '>' + (label[k] || k) + '</button>';
+    }).join('') + '</div>' +
+    '<button class="btn primary big" data-action="pinSubmit"' + (pin.busy || !pin.entry.length ? ' disabled' : '') + '>' + btnText + '</button>' +
+    (pin.mode === 'unlock' ? '<br><button class="linkish" data-action="forgotPin">Forgot PIN?</button>' : '') +
+    (pin.changing ? '<br><button class="linkish" data-action="cancelChange">Cancel</button>' : '') +
+    '</section>';
+}
 if (navigator.storage && navigator.storage.persist) { try { navigator.storage.persist(); } catch (e) {} }
 
 var ui = { tab: 'assess', pupilId: null, sessionId: null, heat: 'both' };
 try { Object.assign(ui, JSON.parse(localStorage.getItem(UI_KEY)) || {}); } catch (e) {}
 function saveUi() { if (canStore) try { localStorage.setItem(UI_KEY, JSON.stringify(ui)); } catch (e) {} }
-if (!db.pupils.some(function (p) { return p.id === ui.pupilId; })) ui.pupilId = db.pupils.length ? db.pupils[0].id : null;
 
 /* ---------- data helpers ---------- */
 function pupil() { return db.pupils.find(function (p) { return p.id === ui.pupilId; }); }
@@ -328,6 +474,7 @@ var STATUS_LABEL = { secure: 'Secure', wobbly: 'Wobbly', notyet: 'Not yet', new:
 /* ---------- rendering ---------- */
 function render(keepScroll) {
   var y = window.scrollY;
+  if (!db || pin.changing) { $app.innerHTML = viewLock(); return; }
   $app.innerHTML = header() + tabs() + '<main>' + view() + '</main>';
   if (keepScroll) window.scrollTo(0, y);
   var hw = document.querySelector('.heat-wrap'); if (hw) hw.scrollLeft = hw.scrollWidth;
@@ -340,15 +487,17 @@ function header() {
   }).join('');
   return '<header class="top"><div class="brand"><div><h1>Speed Sounds Tracker</h1>' +
     '<div class="status">' + storageStatus() + '</div></div></div>' +
+    '<div class="top-right">' +
     (db.pupils.length ? '<label class="pupil-pick">Pupil <select data-change="pickPupil">' + opts + '</select></label>' : '') +
+    '<button class="btn sm" data-action="lockNow">Lock</button></div>' +
     '</header>';
 }
 function storageStatus() {
   if (!canStore) return '<span class="dot bad"></span> Not saving on this device – back up after each session (Data tab)';
   var b = db.lastBackupAt, txt, cls = '';
-  if (!db.sessions.length) txt = 'Saved on this device';
-  else if (!b) { txt = 'Saved on this device · no backup yet'; cls = 'warn'; }
-  else { var d = daysAgo(b); txt = 'Saved on this device · backed up ' + (d === 0 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago'); if (d > 7) cls = 'warn'; }
+  if (!db.sessions.length) txt = 'Locked with PIN · saved on this device';
+  else if (!b) { txt = 'Locked with PIN · no backup yet'; cls = 'warn'; }
+  else { var d = daysAgo(b); txt = 'Locked with PIN · backed up ' + (d === 0 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago'); if (d > 7) cls = 'warn'; }
   return '<span class="dot ' + cls + '"></span> ' + txt;
 }
 function tabs() {
@@ -557,18 +706,17 @@ function viewData() {
   var p = pupil();
   var h = '';
   if (!canStore) h += '<div class="banner warn"><strong>This browser isn’t keeping data between visits.</strong> After each session, tap <em>Back up data</em> below, and restore that file next time.</div>';
-  if (loadedFromFile) h += '<div class="banner info">Data was loaded from inside this file (saved ' + new Date(db.savedAt).toLocaleString('en-GB') + ').</div>';
-  h += '<div class="banner info">Everything is kept only in this browser on this device. Nothing is sent anywhere unless you export or back it up. On iPad, open this page in Safari and tap <strong>Share → Add to Home Screen</strong>: it then opens like an app and its data is kept more reliably.</div>';
-  h += '<section class="card"><h3>Export results</h3><p class="muted small">CSV files open in Excel and Numbers.</p><div class="btn-row" style="margin-top:8px">' +
+  h += '<div class="banner info">Everything is kept only in this browser on this device, encrypted with your PIN. It locks itself after 10 minutes without a tap, or 2 minutes after you leave the app. Nothing is sent anywhere unless you export or back it up. On iPad, open this page in Safari and tap <strong>Share → Add to Home Screen</strong>: it then opens like an app and its data is kept more reliably.</div>';
+  h += '<section class="card"><h3>Export results</h3><p class="muted small">CSV files open in Excel and Numbers. They are <strong>not</strong> locked with the PIN, so keep them somewhere safe.</p><div class="btn-row" style="margin-top:8px">' +
     '<button class="btn" data-action="exportLong">All results – one row per sound per session</button>' +
     (p ? '<button class="btn" data-action="exportGrid">' + esc(p.name) + ' – grid of sounds × dates</button>' : '') +
     '</div></section>';
-  h += '<section class="card"><h3>Back up</h3><p class="muted small">A backup file protects everything if the browser’s data is cleared or the iPad is replaced. Save it to Files or iCloud Drive. The .html copy also opens with its data on a computer.</p><div class="btn-row" style="margin-top:8px">' +
+  h += '<section class="card"><h3>Back up</h3><p class="muted small">A backup protects everything if the browser’s data is cleared or the iPad is replaced. Backups are locked with your current PIN – you’ll need that PIN to restore one.</p><div class="btn-row" style="margin-top:8px">' +
     '<button class="btn primary" data-action="saveJson">Back up data (.json)</button>' +
-    '<button class="btn" data-action="saveApp">Save app with data (.html)</button>' +
     '<label class="btn">Restore from a backup…<input type="file" accept=".json,.html,.htm,application/json,text/html" data-change="restore" style="display:none"></label>' +
     '</div><p class="muted small" style="margin-top:8px">Last backup: ' + (db.lastBackupAt ? new Date(db.lastBackupAt).toLocaleString('en-GB') : 'never') + ' · ' +
     plural(db.pupils.length, 'pupil') + ', ' + plural(db.sessions.length, 'session') + '</p></section>';
+  h += '<section class="card"><h3>PIN</h3><p class="muted small">Change the PIN used to unlock the app. Old backups still need the PIN they were made with.</p><button class="btn" data-action="changePin">Change PIN</button></section>';
   h += '<section class="card"><h3>Start again</h3><p class="muted small">Deletes every pupil and session on this device. Make a backup first.</p><button class="btn danger" data-action="wipe">Delete all data on this device</button></section>';
   return h;
 }
@@ -610,11 +758,6 @@ function exportGrid() {
   rows.push(tot);
   download('speed-sounds_' + safeName(p.name) + '_' + stamp() + '.csv', toCsv(rows), 'text/csv;charset=utf-8');
 }
-function appWithData() {
-  var json = JSON.stringify(db).replace(/</g, '\\u003c');
-  var re = /(<script id="embedded-data" type="application\/json">)[\s\S]*?(<\/script>)/;
-  return SOURCE.replace(re, function (_, a, b) { return a + json + b; });
-}
 function markBackedUp() { db.lastBackupAt = Date.now(); save(); }
 function parseBackup(text) {
   text = text.trim();
@@ -622,7 +765,7 @@ function parseBackup(text) {
     var m = text.match(/<script id="embedded-data" type="application\/json">([\s\S]*?)<\/script>/);
     if (!m) return null; text = m[1];
   }
-  try { var d = JSON.parse(text); return valid(d) ? d : null; } catch (e) { return null; }
+  try { var d = JSON.parse(text); return valid(d) || isBox(d) ? d : null; } catch (e) { return null; }
 }
 
 /* ---------- actions ---------- */
@@ -680,14 +823,23 @@ var actions = {
   restoreSound: function (d) { var s = soundById(d.id); if (s) { s.archived = false; save(); render(true); } },
   exportLong: exportLong,
   exportGrid: exportGrid,
-  saveApp: function () {
-    markBackedUp();
-    download('speed-sounds-tracker_' + stamp() + '.html', appWithData(), 'text/html;charset=utf-8');
-    render(true);
-  },
   saveJson: function () {
-    download('speed-sounds-backup_' + stamp() + '.json', JSON.stringify(db, null, 1), 'application/json').then(function (ok) {
-      if (ok) { markBackedUp(); render(true); }
+    db.lastBackupAt = Date.now();
+    seal(key, keySalt, ITER, db).then(function (box) {
+      return download('speed-sounds-backup_' + stamp() + '.json', JSON.stringify(box), 'application/json');
+    }).then(function (ok) { if (ok) { save(); render(true); } });
+  },
+  pinKey: function (d) { pinKey(d.k); },
+  pinSubmit: function () { pinSubmit(); },
+  lockNow: function () { lockNow(); },
+  changePin: function () { pin.changing = true; pin.mode = 'set'; pin.entry = ''; pin.first = ''; pin.err = ''; render(); window.scrollTo(0, 0); },
+  cancelChange: function () { pin.changing = false; pin.mode = 'unlock'; pin.entry = ''; pin.err = ''; render(); },
+  forgotPin: function () {
+    ask('Forgot your PIN?\n\nThere is no way to unlock the records without it. You can delete everything on this device and start again with a new PIN, then restore a backup if you remember the PIN it was made with.', 'Delete and start again', true).then(function (ok) {
+      if (!ok) return;
+      try { localStorage.removeItem(VAULT_KEY); localStorage.removeItem(FAIL_KEY); } catch (e) {}
+      vault = null; legacy = null; db = null; key = null; ui.pupilId = null; ui.sessionId = null;
+      pin.mode = 'set'; pin.entry = ''; pin.first = ''; pin.err = ''; render();
     });
   },
   wipe: function () {
@@ -709,14 +861,24 @@ var changes = {
     var f = el.files && el.files[0]; if (!f) return;
     var rd = new FileReader();
     rd.onload = function () {
-      var d = parseBackup(String(rd.result));
+      var raw = parseBackup(String(rd.result));
       el.value = '';
-      if (!d) { tell('That file doesn’t look like a Speed Sounds backup.'); return; }
+      if (!raw) { tell('That file doesn’t look like a Speed Sounds backup.'); return; }
+      var opened = isBox(raw)
+        ? askPin('This backup is locked. Enter the PIN it was made with.').then(function (p) {
+            if (p == null) return null;
+            return deriveKey(p, unb64(raw.salt), raw.iter || ITER).then(function (k) { return unseal(k, raw); })
+              .catch(function () { tell('That PIN doesn’t open this backup.'); return null; });
+          })
+        : Promise.resolve(raw);
+      opened.then(function (d) {
+      if (!d || !valid(d)) return;
       ask('Replace everything on this device with this backup?\n\n' + plural(d.pupils.length, 'pupil') + ', ' + plural(d.sessions.length, 'session') +
         (d.savedAt ? '\nSaved ' + new Date(d.savedAt).toLocaleString('en-GB') : ''), 'Restore').then(function (ok) {
         if (!ok) return;
         db = d; ui.pupilId = db.pupils.length ? db.pupils[0].id : null; ui.sessionId = null;
         save(); render(); toast('Backup restored');
+      });
       });
     };
     rd.readAsText(f);
