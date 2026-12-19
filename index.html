@@ -554,7 +554,8 @@ function view() {
 function noPupil() {
   return '<section class="card empty"><h2>Add a pupil to get started</h2>' +
     '<p class="muted">Initials or a nickname are fine – this stays on this device.</p>' +
-    '<form class="inline" data-submit="addPupil" style="max-width:420px;margin:14px auto 0"><input type="text" name="name" placeholder="e.g. J.S." autocomplete="off" required><button class="btn primary">Add pupil</button></form></section>';
+    '<form class="inline" data-submit="addPupil" style="max-width:420px;margin:14px auto 0"><input type="text" name="name" placeholder="e.g. J.S." autocomplete="off" required><button class="btn primary">Add pupil</button></form>' +
+    '<p class="muted small" style="margin-top:14px">Just looking? <button class="linkish" style="margin:0" data-action="addDemo">Add demo pupils with sample sessions</button></p></section>';
 }
 
 /* Assess */
@@ -860,6 +861,7 @@ function viewPupils() {
   else h += '<ul class="list">' + db.pupils.map(function (p) {
     var n = pupilSessions(p.id).length;
     return '<li><input type="text" value="' + esc(p.name) + '" data-change="renamePupil" data-id="' + p.id + '" aria-label="Pupil name" style="flex:1;min-width:140px;font-weight:700">' +
+      (p.demo ? '<span class="pill b">Demo</span>' : '') +
       '<span class="pill grey">' + plural(n, 'session') + '</span>' +
       '<button class="btn sm primary" data-action="assessPupil" data-id="' + p.id + '">Assess</button>' +
       '<button class="btn sm danger" data-action="deletePupil" data-id="' + p.id + '">Delete</button></li>';
@@ -903,6 +905,9 @@ function viewData() {
     '</div><p class="muted small" style="margin-top:8px">Last backup: ' + (db.lastBackupAt ? new Date(db.lastBackupAt).toLocaleString('en-GB') : 'never') + ' · ' +
     plural(db.pupils.length, 'pupil') + ', ' + plural(db.sessions.length, 'session') + '</p></section>';
   h += '<section class="card"><h3>PIN</h3><p class="muted small">Change the PIN used to unlock the app. Old backups still need the PIN they were made with.</p><button class="btn" data-action="changePin">Change PIN</button></section>';
+  var demoCount = db.pupils.filter(function (x) { return x.demo; }).length;
+  h += '<section class="card"><h3>Demo pupils</h3><p class="muted small">Two made-up pupils with 12 weeks of sample sessions, for showing how the app works. They’re clearly named DEMO and can be removed at any time without touching real records.</p>' +
+    (demoCount ? '<button class="btn danger" data-action="removeDemo">Remove demo pupils</button>' : '<button class="btn" data-action="addDemo">Add demo pupils</button>') + '</section>';
   h += '<section class="card"><h3>Start again</h3><p class="muted small">Deletes every pupil and session on this device. Make a backup first.</p><button class="btn danger" data-action="wipe">Delete all data on this device</button></section>';
   return h;
 }
@@ -954,6 +959,42 @@ function parseBackup(text) {
   try { var d = JSON.parse(text); return valid(d) || isBox(d) ? d : null; } catch (e) { return null; }
 }
 
+/* ---------- demo pupils (made-up data for showing the app) ---------- */
+function isoOf(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+function addDemoPupils() {
+  var sounds = activeSounds(), N = 12, seed = 20261219;
+  function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+  var profiles = [
+    { name: 'DEMO – Steady progress', start: 0.5, spread: 10, dips: [], notes: {} },
+    { name: 'DEMO – Up and down', start: 1.5, spread: 12, dips: [4, 5, 9], notes: { 4: 'Back after half term – tired, forgot a few', 9: 'Unsettled day' } }
+  ];
+  var firstId = null;
+  profiles.forEach(function (pr) {
+    var pid = uid(); if (!firstId) firstId = pid;
+    db.pupils.push({ id: pid, name: pr.name, created: Date.now(), demo: true });
+    var learn = sounds.map(function () { return pr.start + rnd() * pr.spread; });
+    for (var i = 0; i < N; i++) {
+      var d = new Date(); d.setDate(d.getDate() - 7 * (N - i));
+      var dip = pr.dips.indexOf(i) >= 0 ? 2.5 : 0, res = {};
+      sounds.forEach(function (snd, k) {
+        var ps = 1 / (1 + Math.exp(-(i - learn[k] - dip) / 1.2));
+        var pc = 1 / (1 + Math.exp(-(i - learn[k] + 4 - dip / 2) / 1.2));
+        res[snd.id] = { s: rnd() < ps, p: rnd() < pc };
+      });
+      db.sessions.push({ id: uid(), pupilId: pid, date: isoOf(d), created: Date.now() + i, results: res, note: pr.notes[i] || '' });
+    }
+  });
+  ui.pupilId = firstId; ui.sessionId = null;
+  save();
+}
+function removeDemoPupils() {
+  var ids = db.pupils.filter(function (x) { return x.demo; }).map(function (x) { return x.id; });
+  db.pupils = db.pupils.filter(function (x) { return !x.demo; });
+  db.sessions = db.sessions.filter(function (x) { return ids.indexOf(x.pupilId) < 0; });
+  if (ids.indexOf(ui.pupilId) >= 0) { ui.pupilId = db.pupils.length ? db.pupils[0].id : null; ui.sessionId = null; }
+  save();
+}
+
 /* ---------- actions ---------- */
 function findSes() { return db.sessions.find(function (s) { return s.id === ui.sessionId; }); }
 
@@ -986,6 +1027,15 @@ var actions = {
     save(); render(true);
   },
   heat: function (d) { ui.heat = d.v; render(true); },
+  addDemo: function () {
+    if (db.pupils.some(function (x) { return x.demo; })) { toast('Demo pupils are already added'); return; }
+    addDemoPupils(); ui.tab = 'progress'; render(); window.scrollTo(0, 0); toast('Demo pupils added');
+  },
+  removeDemo: function () {
+    ask('Remove the demo pupils and their sample sessions? Real pupils are not affected.', 'Remove demo pupils', true).then(function (ok) {
+      if (!ok) return; removeDemoPupils(); render(true); toast('Demo pupils removed');
+    });
+  },
   allMilestones: function () { ui.allMs = true; render(true); },
   openReport: function () { ui.tab = 'report'; ui.repFrom = null; ui.repTo = null; render(); window.scrollTo(0, 0); },
   printReport: function () { try { window.print(); } catch (e) { tell('Printing isn’t available here.'); } },
@@ -1095,7 +1145,7 @@ var submits = {
 /* ---------- help tour ---------- */
 var DEMO = '<div class="demo"><span class="opt ok on">✓ Correct</span><span class="opt no">✗ Incorrect</span><span class="opt pc on">✓ Knew it</span><span class="opt pcno">✗ Didn’t</span></div>';
 var TOUR = [
-  { title: 'Welcome', body: '<p>This tour walks through every part of the Speed Sounds Tracker. It switches tabs to show you each part. It doesn’t change any records.</p><p>Use <strong>Next</strong> and <strong>Back</strong>, or <strong>Close</strong> at any time.</p>' },
+  { title: 'Welcome', body: '<p>This tour walks through every part of the Speed Sounds Tracker. It switches tabs to show you each part. It doesn’t change any records.</p><p>Want sample data to look at? Add demo pupils from the <strong>Data</strong> tab.</p><p>Use <strong>Next</strong> and <strong>Back</strong>, or <strong>Close</strong> at any time.</p>' },
   { tab: 'pupils', sel: 'form[data-submit="addPupil"]', title: 'Pupils', body: '<p>Add each child here. Use initials or a nickname rather than a full name.</p><p>Tap a name to rename it. Choose which child you’re working with from the <strong>Pupil</strong> menu at the top.</p>' },
   { tab: 'assess', sel: '[data-action="newSession"], [data-action="openSession"], .session-bar, form[data-submit="addPupil"]', title: 'Starting a session', body: '<p>On <strong>Assess</strong>, tap <strong>Start today’s session</strong>. It’s saved with today’s date, which you can change.</p><p>Earlier sessions are listed underneath to reopen, correct or delete.</p>' },
   { tab: 'assess', sel: '.row, .card.hero, form[data-submit="addPupil"]', title: 'Logging each sound', body: '<p>Each sound has two questions:</p><ul><li><strong>Said the sound</strong> – did they say it from the letters, without the card?</li><li><strong>Picture card</strong> – did they recognise the picture card?</li></ul>' + DEMO + '<p>Tap a coloured button again to clear it. Everything saves as you tap. Add a note if useful, then <strong>Finish session</strong>.</p>' },
