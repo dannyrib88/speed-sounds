@@ -173,7 +173,38 @@ svg.trend{width:100%;height:auto;display:block}
   .lbl{font-size:26px}
   .session-bar .tally{margin-left:0}
 }
-@media print{nav.tabs,.btn,.seg{display:none!important} body{background:#fff}}
+.help-btn{width:30px;height:30px;border-radius:50%;border:1.5px solid var(--brand);background:#fff;color:var(--brand);font:inherit;font-weight:800;font-size:16px;cursor:pointer;margin-left:8px;vertical-align:2px;line-height:1}
+.hero-line{font-size:20px;margin:10px 0 4px}.hero-line b{font-size:34px;color:var(--ok)}
+.tile.picture .n{color:var(--pc)}
+.stage-legend{display:flex;flex-wrap:wrap;gap:12px;font-size:13px;color:var(--muted);margin:6px 0 8px}
+.stage-legend span{display:inline-flex;align-items:center;gap:6px}.stage-legend i{width:14px;height:14px;border-radius:4px;display:inline-block}
+td.jc{width:26px;height:26px;padding:0}td.jc i{display:block;width:26px;height:26px;border-radius:5px}
+.ms-list{list-style:none;margin:0;padding:0}
+.ms-list li{display:grid;grid-template-columns:110px 1fr;gap:10px;padding:8px 0;border-top:1px solid var(--line);align-items:baseline}
+.ms-list li:first-child{border-top:0}
+.ms-list .when{color:var(--muted);font-size:14px}
+.ms-tag{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700;margin-left:6px}
+.ms-tag.secured{background:var(--ok-bg);color:#1f6b3e}.ms-tag.regained{background:var(--ok-bg);color:#1f6b3e}.ms-tag.slipped{background:var(--pcno-bg);color:#94600d}
+.report{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:24px;margin:12px 0}
+.report h2{font-size:24px}.report .summary{font-size:18px;margin:12px 0;padding:12px 14px;background:var(--brand-bg);border-radius:12px}
+.report .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-top:8px}
+.report .cols h4{margin:0 0 4px;font-size:15px}.report .cols p{margin:0;font-size:15px}
+.report .foot{font-size:13px;color:var(--muted);margin-top:16px;border-top:1px solid var(--line);padding-top:10px}
+.rep-controls{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
+.tour{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(560px,calc(100% - 24px));background:#fff;border:2px solid var(--pc);border-radius:16px;padding:16px 18px;z-index:40;box-shadow:0 10px 30px rgba(0,0,0,.18)}
+.tour[hidden]{display:none}
+.tour h3{margin:0 0 6px;font-size:19px}.tour .step{font-size:13px;color:var(--muted);font-weight:700}
+.tour p{margin:6px 0;font-size:16px}.tour ul{margin:6px 0;padding-left:20px}.tour li{margin:3px 0}
+.tour .btn-row{justify-content:space-between;margin-top:10px}
+.tour .demo{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.tour .demo .opt{min-height:40px;font-size:14px;padding:4px 10px;pointer-events:none}
+body.tour-open{padding-bottom:320px}
+.tour-hi{outline:3px solid var(--pc)!important;outline-offset:4px;border-radius:12px}
+@media print{
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  header.top,nav.tabs,.btn,.seg,.no-print,.toast,.dlg,.tour{display:none!important}
+  body{background:#fff}#app{padding:0;max-width:none}
+  .report{border:0;padding:0;margin:0}.card{break-inside:avoid}
+}
 </style>
 </head>
 <body>
@@ -185,6 +216,7 @@ svg.trend{width:100%;height:auto;display:block}
 <div id="app"></div>
 <div id="dlg" class="dlg" hidden><div class="box" role="dialog" aria-modal="true"><p class="msg" id="dlg-msg"></p><textarea id="dlg-text" readonly hidden></textarea><input id="dlg-input" type="password" inputmode="numeric" autocomplete="off" hidden><div class="btn-row" id="dlg-btns"></div></div></div>
 <div id="toast" class="toast"></div>
+<div id="tour" class="tour" hidden role="dialog" aria-live="polite"></div>
 <script>
 (function () {
 'use strict';
@@ -389,6 +421,7 @@ function pinKey(k) {
 }
 function lockNow() {
   if (!key) return;
+  if (tour) { tour = null; document.getElementById('tour').hidden = true; document.body.classList.remove('tour-open'); }
   saving.then(function () { db = null; key = null; keySalt = null; pin.changing = false; pin.mode = 'unlock'; pin.entry = ''; pin.err = ''; render(); window.scrollTo(0, 0); });
 }
 ['pointerdown', 'keydown'].forEach(function (t) { document.addEventListener(t, function () { lastActive = Date.now(); }, true); });
@@ -429,7 +462,7 @@ function viewLock() {
 }
 if (navigator.storage && navigator.storage.persist) { try { navigator.storage.persist(); } catch (e) {} }
 
-var ui = { tab: 'assess', pupilId: null, sessionId: null, heat: 'both' };
+var ui = { tab: 'assess', pupilId: null, sessionId: null, heat: 'journey' };
 try { Object.assign(ui, JSON.parse(localStorage.getItem(UI_KEY)) || {}); } catch (e) {}
 function saveUi() { if (canStore) try { localStorage.setItem(UI_KEY, JSON.stringify(ui)); } catch (e) {} }
 
@@ -479,13 +512,14 @@ function render(keepScroll) {
   if (keepScroll) window.scrollTo(0, y);
   var hw = document.querySelector('.heat-wrap'); if (hw) hw.scrollLeft = hw.scrollWidth;
   saveUi();
+  if (tour) applyTour(false);
 }
 
 function header() {
   var opts = db.pupils.map(function (p) {
     return '<option value="' + p.id + '"' + (p.id === ui.pupilId ? ' selected' : '') + '>' + esc(p.name) + '</option>';
   }).join('');
-  return '<header class="top"><div class="brand"><div><h1>Speed Sounds Tracker</h1>' +
+  return '<header class="top"><div class="brand"><div><h1>Speed Sounds Tracker<button class="help-btn" data-action="tour" aria-label="Help: take the tour" title="Help and tour">?</button></h1>' +
     '<div class="status">' + storageStatus() + '</div></div></div>' +
     '<div class="top-right">' +
     (db.pupils.length ? '<label class="pupil-pick">Pupil <select data-change="pickPupil">' + opts + '</select></label>' : '') +
@@ -503,12 +537,13 @@ function storageStatus() {
 function tabs() {
   var t = [['assess', 'Assess'], ['progress', 'Progress'], ['pupils', 'Pupils'], ['sounds', 'Sounds'], ['data', 'Data']];
   return '<nav class="tabs">' + t.map(function (x) {
-    return '<button class="' + (ui.tab === x[0] ? 'on' : '') + '" data-action="tab" data-tab="' + x[0] + '">' + x[1] + '</button>';
+    return '<button class="' + (ui.tab === x[0] || (x[0] === 'progress' && ui.tab === 'report') ? 'on' : '') + '" data-action="tab" data-tab="' + x[0] + '">' + x[1] + '</button>';
   }).join('') + '</nav>';
 }
 function view() {
   switch (ui.tab) {
     case 'progress': return viewProgress();
+    case 'report': return viewReport();
     case 'pupils': return viewPupils();
     case 'sounds': return viewSounds();
     case 'data': return viewData();
@@ -579,62 +614,213 @@ function viewSession(ses) {
 }
 
 /* Progress */
+/* ---------- stages ----------
+   Each sound moves through: Not yet -> Picture card only -> Wobbly -> Secure without card.
+   "Secure" = said correctly in at least 80% of its last 5 assessments (so 4 of 5, or
+   3 of 3 early on), including the most recent one. */
+var STAGES = ['secure', 'wobbly', 'picture', 'notyet', 'none'];
+var STAGE_LABEL = { secure: 'Secure without card', wobbly: 'Wobbly', picture: 'Picture card only', notyet: 'Not yet', none: 'Not assessed yet' };
+var STAGE_COLOR = { secure: '#2e9e5b', wobbly: '#e0a63a', picture: '#2f6db5', notyet: '#c9c2b6', none: '#efebe3' };
+var STAGE_INK = { secure: '#1f6b3e', wobbly: '#94600d', picture: '#1f4f88', notyet: '#4a4f52', none: '#6b7478' };
+function stageFrom(said, card) {
+  if (!said.length && !card.length) return 'none';
+  var a = said.slice(-5), b = card.slice(-5);
+  var n = a.length, k = a.filter(Boolean).length;
+  if (n >= 3 && k / n >= 0.8 && a[n - 1]) return 'secure';
+  if (n && k / n > 0.2) return 'wobbly';
+  if (b.length && b.filter(Boolean).length / b.length >= 0.6) return 'picture';
+  return 'notyet';
+}
+// stage of each sound as of each session (using all history up to that session)
+function stageMatrix(sounds, sessions) {
+  var out = {};
+  sounds.forEach(function (snd) {
+    var said = [], card = [];
+    out[snd.id] = sessions.map(function (ses) {
+      var r = ses.results[snd.id] || {};
+      if (isSet(r.s)) said.push(r.s);
+      if (isSet(r.p)) card.push(r.p);
+      return stageFrom(said, card);
+    });
+  });
+  return out;
+}
+function stageCounts(sounds, M, i) {
+  var c = { secure: 0, wobbly: 0, picture: 0, notyet: 0, none: 0 };
+  sounds.forEach(function (snd) { if (!snd.archived) c[M[snd.id][i]]++; });
+  return c;
+}
+function milestones(sounds, sessions, M) {
+  var ev = [];
+  sounds.forEach(function (snd) {
+    var was = false, ever = false;
+    M[snd.id].forEach(function (st, i) {
+      var sec = st === 'secure';
+      if (sec && !was) ev.push({ i: i, snd: snd, type: ever ? 'regained' : 'secured' });
+      if (!sec && was) ev.push({ i: i, snd: snd, type: 'slipped', to: st });
+      if (sec) ever = true;
+      was = sec;
+    });
+  });
+  return ev.sort(function (a, b) { return b.i - a.i; });
+}
+function stageLegend(withNone) {
+  return '<div class="stage-legend">' + STAGES.filter(function (k) { return withNone || k !== 'none'; }).map(function (k) {
+    return '<span><i style="background:' + STAGE_COLOR[k] + '"></i>' + STAGE_LABEL[k] + '</span>';
+  }).join('') + '</div>';
+}
+// A: stacked area of stage counts per session
+function stageAreaSvg(sounds, sessions, M, from, to) {
+  var W = 680, H = 250, L = 36, R = 12, T = 12, B = 30;
+  var idx = []; for (var i = from; i <= to; i++) idx.push(i);
+  var n = idx.length, total = sounds.filter(function (x) { return !x.archived; }).length || 1;
+  var counts = idx.map(function (i) { return stageCounts(sounds, M, i); });
+  function x(j) { return n === 1 ? L + (W - L - R) / 2 : L + j * (W - L - R) / (n - 1); }
+  function y(v) { return T + (1 - v / total) * (H - T - B); }
+  var g = '';
+  [0, 0.5, 1].forEach(function (f) {
+    var v = Math.round(total * f);
+    g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="#e3ddd2"/>' +
+      '<text x="' + (L - 6) + '" y="' + (y(v) + 4) + '" text-anchor="end" font-size="12" fill="#6b7478">' + v + '</text>';
+  });
+  var shapes = '', base = idx.map(function () { return 0; });
+  ['secure', 'wobbly', 'picture', 'notyet', 'none'].forEach(function (k) {
+    var top = base.map(function (b, j) { return b + counts[j][k]; });
+    if (n === 1) {
+      shapes += '<rect x="' + (x(0) - 30) + '" width="60" y="' + y(top[0]) + '" height="' + (y(base[0]) - y(top[0])) + '" fill="' + STAGE_COLOR[k] + '"/>';
+    } else {
+      var pts = top.map(function (v, j) { return x(j).toFixed(1) + ',' + y(v).toFixed(1); });
+      for (var j = n - 1; j >= 0; j--) pts.push(x(j).toFixed(1) + ',' + y(base[j]).toFixed(1));
+      shapes += '<polygon points="' + pts.join(' ') + '" fill="' + STAGE_COLOR[k] + '" stroke="#fff" stroke-width="0.8"/>';
+    }
+    base = top;
+  });
+  var labels = '', step = Math.max(1, Math.ceil(n / 8));
+  idx.forEach(function (i, j) {
+    if ((j % step === 0 && n - 1 - j >= step) || j === n - 1) labels += '<text x="' + x(j) + '" y="' + (H - 8) + '" text-anchor="' + (n > 1 && j === n - 1 ? 'end' : n > 1 && j === 0 ? 'start' : 'middle') + '" font-size="12" fill="#6b7478">' + fmtShort(sessions[i].date) + '</text>';
+  });
+  var last = counts[n - 1].secure;
+  var endLbl = '<text x="' + (x(n - 1) - 4) + '" y="' + (y(last) + (last > total * 0.1 ? 18 : -6)) + '" text-anchor="end" font-size="13" font-weight="700" fill="' + (last > total * 0.1 ? '#fff' : '#1f6b3e') + '">' + last + ' secure</text>';
+  return '<svg class="trend" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Number of sounds at each stage per session">' + g + shapes + endLbl + labels + '</svg>';
+}
+function journeyTable(sounds, sessions, M) {
+  return '<div class="heat-wrap"><table class="heat"><thead><tr><th class="sticky"></th><th>Now</th>' +
+    sessions.map(function (s) { return '<th class="dh">' + fmtShort(s.date) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+    sounds.map(function (snd) {
+      var arr = M[snd.id], now = arr[arr.length - 1];
+      return '<tr><td class="sn sticky">' + esc(snd.label) + (snd.archived ? ' <span class="muted small">(removed)</span>' : '') + '</td>' +
+        '<td class="st"><span class="badge" style="background:' + STAGE_COLOR[now] + ';color:' + (now === 'notyet' || now === 'none' ? '#4a4f52' : '#fff') + '">' + STAGE_LABEL[now] + '</span></td>' +
+        arr.map(function (st, i) {
+          var r = sessions[i].results[snd.id], assessed = r && (isSet(r.s) || isSet(r.p));
+          return '<td class="jc"><i title="' + fmtShort(sessions[i].date) + ': ' + STAGE_LABEL[st] + (assessed ? '' : ' (not assessed this session)') + '" style="background:' + STAGE_COLOR[st] + (assessed ? '' : ';opacity:.45') + '"></i></td>';
+        }).join('') + '</tr>';
+    }).join('') + '</tbody></table></div>';
+}
+function rawTable(pid, sounds, sessions) {
+  return '<div class="heat-wrap"><table class="heat"><thead><tr><th class="sticky"></th>' +
+    sessions.map(function (s) { return '<th class="dh">' + fmtShort(s.date) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+    sounds.map(function (snd) {
+      return '<tr><td class="sn sticky">' + esc(snd.label) + '</td>' + sessions.map(function (ses) {
+        var r = ses.results[snd.id] || {};
+        return '<td class="cell"><div class="cv">' +
+          (r.s === true ? '<i class="sy"></i>' : r.s === false ? '<i class="sn">✗</i>' : '<i class="e"></i>') +
+          (r.p === true ? '<i class="py"></i>' : r.p === false ? '<i class="pn">✗</i>' : '<i class="e"></i>') + '</div></td>';
+      }).join('') + '</tr>';
+    }).join('') + '</tbody></table></div>' +
+    '<div class="legend"><span>Top half = said the sound, bottom half = picture card.</span><span><i style="background:var(--ok)"></i>Said correctly</span><span><i style="background:var(--no-bg);border:1px solid var(--no)"></i>Said incorrectly</span><span><i style="background:var(--pc)"></i>Knew card</span><span><i style="background:var(--pcno-bg);border:1px solid var(--pcno)"></i>Didn’t know card</span><span><i style="background:var(--empty)"></i>Not assessed</span></div>';
+}
+function milestoneList(ev, sessions, limit) {
+  if (!ev.length) return '<p class="muted">No sound is secure without the card yet. Milestones appear here as they happen.</p>';
+  var shown = limit ? ev.slice(0, limit) : ev;
+  return '<ul class="ms-list">' + shown.map(function (e) {
+    var what = e.type === 'secured' ? 'secure without the card' : e.type === 'regained' ? 'secure again' : 'slipped back to ' + STAGE_LABEL[e.to].toLowerCase();
+    return '<li><span class="when">' + fmtDate(sessions[e.i].date) + '</span><span><strong>' + esc(e.snd.label) + '</strong> ' + what +
+      '<span class="ms-tag ' + e.type + '">' + (e.type === 'secured' ? 'Milestone' : e.type === 'regained' ? 'Regained' : 'Slipped') + '</span></span></li>';
+  }).join('') + '</ul>' + (limit && ev.length > limit ? '<button class="btn sm" style="margin-top:8px" data-action="allMilestones">Show all ' + ev.length + '</button>' : '');
+}
+
 function viewProgress() {
   var p = pupil(); if (!p) return noPupil();
   var sessions = pupilSessions(p.id);
   if (!sessions.length) return '<section class="card empty"><h2>No sessions yet for ' + esc(p.name) + '</h2><p class="muted">Log a session on the Assess tab and progress will appear here.</p></section>';
-  var sounds = reportSounds(p.id);
-  var stats = sounds.map(function (s) { return { s: s, said: statusFor(p.id, s.id, 's'), card: statusFor(p.id, s.id, 'p') }; });
-  var count = { secure: 0, wobbly: 0, notyet: 0, new: 0 };
-  stats.forEach(function (x) { if (!x.s.archived) count[x.said.st]++; });
-  var last = sessions[sessions.length - 1], lm = sessionSummary(last);
+  var sounds = reportSounds(p.id), active = sounds.filter(function (x) { return !x.archived; });
+  var M = stageMatrix(sounds, sessions), last = sessions.length - 1;
+  var now = stageCounts(sounds, M, last), first = stageCounts(sounds, M, 0);
+  var gain = now.secure - first.secure;
 
-  var h = '<section class="card"><h2>' + esc(p.name) + '</h2><p class="muted">' + plural(sessions.length, 'session') + ' from ' + fmtDate(sessions[0].date) + ' to ' + fmtDate(last.date) + '</p>' +
+  var h = '<section class="card"><div class="btn-row" style="justify-content:space-between"><div><h2>' + esc(p.name) + '</h2><p class="muted">' + plural(sessions.length, 'session') + ' from ' + fmtDate(sessions[0].date) + ' to ' + fmtDate(sessions[last].date) + '</p></div>' +
+    '<button class="btn primary" data-action="openReport">Progress report</button></div>' +
+    '<p class="hero-line"><b>' + now.secure + '</b> of ' + active.length + ' sounds secure without the picture card' +
+    (sessions.length > 1 ? ' <span class="muted small">(' + (gain >= 0 ? '+' : '') + gain + ' since ' + fmtShort(sessions[0].date) + ')</span>' : '') + '</p>' +
     '<div class="tiles" style="margin-top:10px">' +
-    '<div class="tile secure"><div class="n">' + count.secure + '</div><div class="t">Secure sounds</div></div>' +
-    '<div class="tile wobbly"><div class="n">' + count.wobbly + '</div><div class="t">Wobbly sounds</div></div>' +
-    '<div class="tile notyet"><div class="n">' + count.notyet + '</div><div class="t">Not yet</div></div>' +
-    '<div class="tile"><div class="n">' + pct(lm.c, lm.n) + '</div><div class="t">Said correctly last session</div></div>' +
-    '<div class="tile"><div class="n">' + pct(lm.pc, lm.pn) + '</div><div class="t">Picture cards last session</div></div>' +
-    '</div><p class="muted small" style="margin-top:10px">Secure = said correctly in at least 4 of the last 5 sessions, including the latest. Not yet = right in 1 or fewer of the last 5. Too early = fewer than 2 sessions so far.</p></section>';
+    '<div class="tile secure"><div class="n">' + now.secure + '</div><div class="t">Secure without card</div></div>' +
+    '<div class="tile wobbly"><div class="n">' + now.wobbly + '</div><div class="t">Wobbly</div></div>' +
+    '<div class="tile picture"><div class="n">' + now.picture + '</div><div class="t">Picture card only</div></div>' +
+    '<div class="tile notyet"><div class="n">' + now.notyet + '</div><div class="t">Not yet</div></div>' +
+    '</div><p class="muted small" style="margin-top:10px">Secure without card = said correctly from the letters in at least 4 of the last 5 sessions (3 of 3 early on), including the latest. Wobbly = right sometimes. Picture card only = rarely says it but usually knows the picture card.</p></section>';
 
-  var focus = stats.filter(function (x) { return !x.s.archived && (x.said.st === 'notyet' || x.said.st === 'wobbly'); })
-    .sort(function (a, b) { return (a.said.k / a.said.n) - (b.said.k / b.said.n); });
+  var focus = active.filter(function (x) { return M[x.id][last] !== 'secure' && M[x.id][last] !== 'none'; })
+    .sort(function (a, b) { return STAGES.indexOf(M[a.id][last]) - STAGES.indexOf(M[b.id][last]); });
   h += '<section class="card"><h3>Focus on next</h3>' + (focus.length
-    ? '<p class="muted small">Sounds not secure yet, weakest first.</p><div class="chips">' + focus.map(function (x) {
-        return '<span class="chip ' + x.said.st + '">' + esc(x.s.label) + '</span>'; }).join('') + '</div>'
-    : '<p class="muted">Nothing flagged – every sound with enough sessions is secure.</p>') + '</section>';
+    ? '<p class="muted small">Not secure yet – closest to secure first.</p><div class="chips">' + focus.map(function (x) {
+        var st = M[x.id][last];
+        return '<span class="chip" style="border-color:' + STAGE_COLOR[st] + ';color:' + STAGE_INK[st] + '">' + esc(x.label) + '</span>'; }).join('') + '</div>'
+    : '<p class="muted">Every assessed sound is secure without the card.</p>') + '</section>';
 
-  h += '<section class="card"><div class="btn-row" style="justify-content:space-between"><h3 style="margin:0">Sound by session</h3>' +
-    '<div class="seg">' + [['both', 'Both'], ['s', 'Said the sound'], ['p', 'Picture card']].map(function (x) {
-      return '<button class="' + (ui.heat === x[0] ? 'on' : '') + '" data-action="heat" data-v="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div></div>' +
-    '<div class="heat-wrap"><table class="heat"><thead><tr><th class="sticky"></th><th>Said</th><th>Card</th>' +
-    sessions.map(function (s) { return '<th class="dh">' + fmtShort(s.date) + '</th>'; }).join('') + '</tr></thead><tbody>' +
-    stats.map(function (x) {
-      return '<tr><td class="sn sticky">' + esc(x.s.label) + (x.s.archived ? ' <span class="muted small">(removed)</span>' : '') + '</td>' +
-        '<td class="st"><span class="badge ' + x.said.st + '" title="' + x.said.k + '/' + x.said.n + ' recent">' + STATUS_LABEL[x.said.st] + '</span></td>' +
-        '<td class="st"><span class="badge ' + x.card.st + '" title="' + x.card.k + '/' + x.card.n + ' recent">' + STATUS_LABEL[x.card.st] + '</span></td>' +
-        sessions.map(function (ses) {
-          var r = ses.results[x.s.id] || {}, parts = [];
-          if (ui.heat !== 'p') parts.push(r.s === true ? '<i class="sy"></i>' : r.s === false ? '<i class="sn">✗</i>' : '<i class="e"></i>');
-          if (ui.heat !== 's') parts.push(r.p === true ? '<i class="py"></i>' : r.p === false ? '<i class="pn">✗</i>' : '<i class="e"></i>');
-          return '<td class="cell"><div class="cv">' + parts.join('') + '</div></td>';
-        }).join('') + '</tr>';
-    }).join('') + '</tbody></table></div>' +
-    '<div class="legend">' +
-    (ui.heat !== 'p' ? '<span><i style="background:var(--ok)"></i>Said correctly</span><span><i style="background:var(--no-bg);border:1px solid var(--no)"></i>Said incorrectly</span>' : '') +
-    (ui.heat !== 's' ? '<span><i style="background:var(--pc)"></i>Knew picture card</span><span><i style="background:var(--pcno-bg);border:1px solid var(--pcno)"></i>Didn’t know card</span>' : '') +
-    '<span><i style="background:var(--empty)"></i>Not assessed</span>' +
-    (ui.heat === 'both' ? '<span>Top half = said the sound, bottom half = picture card</span>' : '') + '</div></section>';
+  h += '<section class="card" id="chart-a"><h3>Sounds secure over time</h3><p class="muted small">How many sounds were at each stage after every session. One off week shows as a small dip, not a crash.</p>' +
+    stageLegend(true) + stageAreaSvg(sounds, sessions, M, 0, last) + '</section>';
+
+  h += '<section class="card" id="journey"><div class="btn-row" style="justify-content:space-between"><h3 style="margin:0">' + (ui.heat === 'raw' ? 'Raw results' : 'Sound journey') + '</h3>' +
+    '<div class="seg"><button class="' + (ui.heat !== 'raw' ? 'on' : '') + '" data-action="heat" data-v="journey">Journey</button><button class="' + (ui.heat === 'raw' ? 'on' : '') + '" data-action="heat" data-v="raw">Raw results</button></div></div>' +
+    (ui.heat === 'raw'
+      ? '<p class="muted small">Exactly what was logged each session.</p>' + rawTable(p.id, sounds, sessions)
+      : '<p class="muted small">Each sound’s stage after every session. Faded squares = that sound wasn’t assessed that session.</p>' + stageLegend(false) + journeyTable(sounds, sessions, M)) + '</section>';
+
+  h += '<section class="card" id="milestones"><h3>Milestones</h3><p class="muted small">When each sound became secure without the card, and any that slipped back.</p>' +
+    milestoneList(milestones(sounds, sessions, M), sessions, ui.allMs ? 0 : 12) + '</section>';
 
   h += '<section class="card"><h3>Score per session</h3>' + trendSvg(sessions) +
     '<div class="legend"><span><i style="background:var(--ok)"></i>Said the sound (% correct)</span><span><i style="background:var(--pc)"></i>Picture card (% known)</span></div></section>';
+  return h;
+}
 
-  var gap = stats.filter(function (x) { return !x.s.archived && x.card.n >= 2 && x.said.n >= 2 && (x.card.k / x.card.n) - (x.said.k / x.said.n) >= 0.4; });
-  if (gap.length) {
-    h += '<section class="card"><h3>Knows the picture, not yet the sound</h3><p class="muted small">Recognises the picture card much more often than the sound is said from the letters.</p><div class="chips">' +
-      gap.map(function (x) { return '<span class="chip wobbly">' + esc(x.s.label) + '</span>'; }).join('') + '</div></section>';
-  }
+/* ---------- progress report (printable) ---------- */
+function viewReport() {
+  var p = pupil(); if (!p) return noPupil();
+  var sessions = pupilSessions(p.id);
+  if (!sessions.length) return '<section class="card empty"><h2>No sessions yet</h2></section>';
+  var sounds = reportSounds(p.id), active = sounds.filter(function (x) { return !x.archived; });
+  var M = stageMatrix(sounds, sessions);
+  var fromD = ui.repFrom || sessions[0].date, toD = ui.repTo || sessions[sessions.length - 1].date;
+  var inRange = []; sessions.forEach(function (s, i) { if (s.date >= fromD && s.date <= toD) inRange.push(i); });
+  var h = '<div class="no-print card"><div class="rep-controls">' +
+    '<button class="btn" data-action="tab" data-tab="progress">‹ Progress</button>' +
+    '<label class="field">From<input type="date" value="' + fromD + '" data-change="repFrom"></label>' +
+    '<label class="field">To<input type="date" value="' + toD + '" data-change="repTo"></label>' +
+    '<button class="btn primary" data-action="printReport">Print or save as PDF</button></div>' +
+    '<p class="muted small" style="margin-top:8px">On iPad: tap Print or save as PDF, then the Share button in the print screen and Save to Files.</p></div>';
+  h += '<article class="report"><h2>Speed sounds progress report</h2>' +
+    '<p><strong>' + esc(p.name) + '</strong> · ' + fmtDate(fromD) + ' to ' + fmtDate(toD) + ' · ' + plural(inRange.length, 'session') + '</p>';
+  if (!inRange.length) return h + '<p class="muted">No sessions in this date range.</p></article>';
+  var a = inRange[0], b = inRange[inRange.length - 1];
+  var before = a > 0 ? stageCounts(sounds, M, a - 1) : null, start = stageCounts(sounds, M, a), end = stageCounts(sounds, M, b);
+  var startSecure = before ? before.secure : 0;
+  var ev = milestones(sounds, sessions, M).filter(function (e) { return e.i >= a && e.i <= b; });
+  var newly = ev.filter(function (e) { return e.type === 'secured'; }).length;
+  h += '<p class="summary">Over this period ' + esc(p.name) + ' went from <strong>' + startSecure + '</strong> to <strong>' + end.secure + '</strong> of ' + active.length +
+    ' sounds secure without the picture card' + (newly ? ', securing ' + plural(newly, 'new sound') : '') + '.</p>';
+  h += '<div class="tiles"><div class="tile secure"><div class="n">' + end.secure + '</div><div class="t">Secure without card</div></div>' +
+    '<div class="tile wobbly"><div class="n">' + end.wobbly + '</div><div class="t">Wobbly</div></div>' +
+    '<div class="tile picture"><div class="n">' + end.picture + '</div><div class="t">Picture card only</div></div>' +
+    '<div class="tile notyet"><div class="n">' + end.notyet + '</div><div class="t">Not yet</div></div></div>';
+  h += '<h3 style="margin-top:18px">Sounds secure over time</h3>' + stageLegend(true) + stageAreaSvg(sounds, sessions, M, a, b);
+  h += '<h3 style="margin-top:18px">Where each sound is now</h3><div class="cols">' + ['secure', 'wobbly', 'picture', 'notyet'].map(function (k) {
+    var list = active.filter(function (x) { return M[x.id][b] === k; }).map(function (x) { return esc(x.label); });
+    return '<div><h4 style="color:' + STAGE_INK[k] + '">' + STAGE_LABEL[k] + ' (' + list.length + ')</h4><p>' + (list.join(', ') || '–') + '</p></div>';
+  }).join('') + '</div>';
+  h += '<h3 style="margin-top:18px">Milestones in this period</h3>' + milestoneList(ev, sessions, 0);
+  h += '<p class="foot">Secure without card = said correctly from the letters (without the picture card) in at least 4 of the last 5 assessments (3 of 3 early on), including the most recent. ' +
+    'Wobbly = said correctly sometimes. Picture card only = rarely said from the letters but recognised the picture card in at least 3 of the last 5. Produced ' + fmtDate(today()) + '.</p></article>';
   return h;
 }
 
@@ -660,7 +846,7 @@ function trendSvg(sessions) {
   var labels = '';
   var step = Math.max(1, Math.ceil(n / 8));
   pts.forEach(function (p, i) {
-    if (i % step === 0 || i === n - 1) labels += '<text x="' + x(i) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="12" fill="#6b7478">' + fmtShort(p.d) + '</text>';
+    if ((i % step === 0 && n - 1 - i >= step) || i === n - 1) labels += '<text x="' + x(i) + '" y="' + (H - 8) + '" text-anchor="' + (n > 1 && i === n - 1 ? 'end' : n > 1 && i === 0 ? 'start' : 'middle') + '" font-size="12" fill="#6b7478">' + fmtShort(p.d) + '</text>';
   });
   return '<svg class="trend" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Percentage correct per session">' + g + line('p', '#2f6db5') + line('s', '#2e9e5b') + labels + '</svg>';
 }
@@ -800,6 +986,13 @@ var actions = {
     save(); render(true);
   },
   heat: function (d) { ui.heat = d.v; render(true); },
+  allMilestones: function () { ui.allMs = true; render(true); },
+  openReport: function () { ui.tab = 'report'; ui.repFrom = null; ui.repTo = null; render(); window.scrollTo(0, 0); },
+  printReport: function () { try { window.print(); } catch (e) { tell('Printing isn’t available here.'); } },
+  tour: function () { startTour(); },
+  tourNext: function () { moveTour(1); },
+  tourBack: function () { moveTour(-1); },
+  tourEnd: function () { endTour(); },
   assessPupil: function (d) { ui.pupilId = d.id; ui.sessionId = null; ui.tab = 'assess'; render(); window.scrollTo(0, 0); },
   deletePupil: function (d) {
     var p = db.pupils.find(function (x) { return x.id === d.id; }); if (!p) return;
@@ -852,7 +1045,9 @@ var actions = {
 };
 
 var changes = {
-  pickPupil: function (v) { ui.pupilId = v; ui.sessionId = null; render(); },
+  pickPupil: function (v) { ui.pupilId = v; ui.sessionId = null; ui.allMs = false; if (ui.tab === 'report') { ui.repFrom = null; ui.repTo = null; } render(); },
+  repFrom: function (v) { if (/^\d{4}-\d{2}-\d{2}$/.test(v)) { ui.repFrom = v; render(true); } },
+  repTo: function (v) { if (/^\d{4}-\d{2}-\d{2}$/.test(v)) { ui.repTo = v; render(true); } },
   sessionDate: function (v) { var s = findSes(); if (s && /^\d{4}-\d{2}-\d{2}$/.test(v)) { s.date = v; save(); render(true); } },
   sessionNote: function (v) { var s = findSes(); if (s) { s.note = v.trim(); save(); } },
   renamePupil: function (v, el) { var p = db.pupils.find(function (x) { return x.id === el.dataset.id; }); v = v.trim(); if (p && v) { p.name = v; save(); render(true); } },
@@ -896,6 +1091,52 @@ var submits = {
     db.sounds.push({ id: uid(), label: label, archived: false }); save(); render(true); toast('“' + label + '” added');
   }
 };
+
+/* ---------- help tour ---------- */
+var DEMO = '<div class="demo"><span class="opt ok on">✓ Correct</span><span class="opt no">✗ Incorrect</span><span class="opt pc on">✓ Knew it</span><span class="opt pcno">✗ Didn’t</span></div>';
+var TOUR = [
+  { title: 'Welcome', body: '<p>This tour walks through every part of the Speed Sounds Tracker. It switches tabs to show you each part. It doesn’t change any records.</p><p>Use <strong>Next</strong> and <strong>Back</strong>, or <strong>Close</strong> at any time.</p>' },
+  { tab: 'pupils', sel: 'form[data-submit="addPupil"]', title: 'Pupils', body: '<p>Add each child here. Use initials or a nickname rather than a full name.</p><p>Tap a name to rename it. Choose which child you’re working with from the <strong>Pupil</strong> menu at the top.</p>' },
+  { tab: 'assess', sel: '[data-action="newSession"], [data-action="openSession"], .session-bar, form[data-submit="addPupil"]', title: 'Starting a session', body: '<p>On <strong>Assess</strong>, tap <strong>Start today’s session</strong>. It’s saved with today’s date, which you can change.</p><p>Earlier sessions are listed underneath to reopen, correct or delete.</p>' },
+  { tab: 'assess', sel: '.row, .card.hero, form[data-submit="addPupil"]', title: 'Logging each sound', body: '<p>Each sound has two questions:</p><ul><li><strong>Said the sound</strong> – did they say it from the letters, without the card?</li><li><strong>Picture card</strong> – did they recognise the picture card?</li></ul>' + DEMO + '<p>Tap a coloured button again to clear it. Everything saves as you tap. Add a note if useful, then <strong>Finish session</strong>.</p>' },
+  { tab: 'progress', sel: '#chart-a, .card.empty', title: 'Progress: the four stages', body: '<p>Every sound moves through four stages:</p><ul><li><strong>Not yet</strong></li><li><strong>Picture card only</strong> – knows the card, can’t yet say it from the letters</li><li><strong>Wobbly</strong> – right sometimes</li><li><strong>Secure without card</strong> – right in 4 of the last 5 sessions, including the latest</li></ul><p>The chart shows how many sounds are at each stage over time. One off week is a small dip, not a crash.</p>' },
+  { tab: 'progress', sel: '#journey, .card.empty', title: 'Sound journey', body: '<p>One row per sound and one column per session, coloured by stage, so you can see each sound’s route to secure.</p><p>Switch to <strong>Raw results</strong> to see exactly what was logged each time.</p>' },
+  { tab: 'progress', sel: '#milestones, .card.empty', title: 'Milestones', body: '<p>The date each sound became secure without the card, plus any that slipped back and were regained.</p><p>This is your written evidence of progress over time.</p>' },
+  { tab: 'progress', sel: '[data-action="openReport"], .card.empty', title: 'Progress report', body: '<p>Tap <strong>Progress report</strong> for a one-page summary over a date range you choose, such as this term.</p><p>Tap <strong>Print or save as PDF</strong>. On iPad, tap Share in the print screen, then Save to Files.</p>' },
+  { tab: 'sounds', sel: '.snd-item', title: 'Sounds', body: '<p>The list of sounds used in every session. Add new ones, rename them, reorder them with the arrows, or remove ones you no longer need.</p><p>Removed sounds keep their history.</p>' },
+  { tab: 'data', sel: '[data-action="exportLong"]', title: 'Exporting results', body: '<p>Download results as CSV files for Excel or Numbers.</p><p>CSV files are <strong>not</strong> protected by the PIN, so keep them somewhere safe.</p>' },
+  { tab: 'data', sel: '[data-action="saveJson"]', title: 'Backups', body: '<p>Save a backup to Files regularly. The header turns amber when it’s been more than a week.</p><p>Backups are locked with the PIN in use when you made them. <strong>Restore</strong> also moves records to another device.</p>' },
+  { sel: '[data-action="lockNow"]', title: 'Privacy and the PIN', body: '<p>Records stay only on this device, encrypted with your PIN. Nothing is sent anywhere.</p><p>Tap <strong>Lock</strong> when you step away. It also locks after 10 minutes without a tap. If the PIN is forgotten, the records can’t be recovered.</p>' },
+  { sel: '.help-btn', title: 'That’s everything', body: '<p>Tap <strong>?</strong> at any time to see this tour again.</p><p>Tip: on iPad, open the app in Safari and tap Share → Add to Home Screen, so it opens like an app.</p>' }
+];
+var tour = null;
+function startTour() { tour = { i: 0, prevTab: ui.tab }; document.body.classList.add('tour-open'); showTourStep(); }
+function moveTour(d) { if (!tour) return; var i = tour.i + d; if (i < 0) return; if (i >= TOUR.length) { endTour(); return; } tour.i = i; showTourStep(); }
+function endTour() {
+  if (!tour) return;
+  var prev = tour.prevTab; tour = null;
+  document.getElementById('tour').hidden = true; document.body.classList.remove('tour-open');
+  ui.tab = prev; render(); window.scrollTo(0, 0);
+}
+function showTourStep() {
+  var st = TOUR[tour.i];
+  if (st.tab) ui.tab = st.tab;
+  render();
+  applyTour(true);
+}
+function applyTour(scroll) {
+  var st = TOUR[tour.i], el = null;
+  if (st.sel) el = document.querySelector(st.sel);
+  if (el) { el.classList.add('tour-hi'); if (scroll) el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+  else if (scroll) window.scrollTo(0, 0);
+  var t = document.getElementById('tour');
+  t.innerHTML = '<div class="step">Step ' + (tour.i + 1) + ' of ' + TOUR.length + '</div><h3>' + st.title + '</h3>' + st.body +
+    '<div class="btn-row"><button class="btn sm ghost" data-action="tourEnd">Close</button><span class="btn-row">' +
+    (tour.i ? '<button class="btn sm" data-action="tourBack">Back</button>' : '') +
+    '<button class="btn sm primary" data-action="tourNext">' + (tour.i === TOUR.length - 1 ? 'Finish' : 'Next') + '</button></span></div>';
+  t.hidden = false;
+}
+document.addEventListener('keydown', function (e) { if (tour && e.key === 'Escape') endTour(); });
 
 document.addEventListener('click', function (e) {
   var el = e.target.closest('[data-action]'); if (!el || el.disabled) return;
