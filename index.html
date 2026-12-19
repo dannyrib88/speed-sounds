@@ -264,6 +264,7 @@ function dialog(msg, buttons, text, withInput) {
       el.addEventListener('click', function (e) {
         e.stopPropagation();
         if (b.copy) { copyText(text, el); return; }
+        if (b.run) b.run();
         d.hidden = true; resolve(withInput ? (b.value ? inp.value : null) : b.value);
       });
       btns.appendChild(el);
@@ -287,15 +288,38 @@ function copyText(text, el) {
   function selectFallback() { var ta = document.getElementById('dlg-text'); ta.focus(); ta.select(); el.textContent = 'Selected – copy it now'; }
 }
 
-/* ---------- file saving ---------- */
-function download(name, text, type) {
-  var blob = new Blob([text], { type: type || 'text/plain;charset=utf-8' });
+/* ---------- file saving ----------
+   On iPad/iPhone, a page added to the Home Screen can't do normal downloads, so files go
+   through the share sheet (Save to Files, AirDrop, Mail...). Elsewhere: a normal download. */
+var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function plainDownload(name, text, type) {
+  var blob = new Blob([text], { type: type });
   var url = URL.createObjectURL(blob);
   var a = document.createElement('a'); a.href = url; a.download = name;
   document.body.appendChild(a); a.click();
   setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 4000);
   toast('Saved ' + name);
   return Promise.resolve(true);
+}
+function shareFile(file) {
+  return navigator.share({ files: [file], title: file.name }).then(function () { toast('Saved ' + file.name); return true; });
+}
+function download(name, text, type) {
+  type = type || 'text/plain';
+  var file = null;
+  try { file = new File([text], name, { type: type.split(';')[0] }); } catch (e) {}
+  var canShare = isIOS && file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] });
+  if (!canShare) return plainDownload(name, text, type);
+  return shareFile(file).catch(function (err) {
+    if (err && err.name === 'AbortError') return false;              // closed the share sheet
+    // The share sheet needs a fresh tap (e.g. after the backup was encrypted): ask for one.
+    return dialog('Your file ' + name + ' is ready.', [
+      { label: 'Cancel', value: false },
+      { label: 'Save or share…', value: true, cls: 'primary', run: function () { shareFile(file).catch(function (e2) {
+        if (!e2 || e2.name !== 'AbortError') tell('This device couldn’t open the share sheet. Try the export again in Safari itself, rather than from the Home Screen icon.');
+      }); } }
+    ]);
+  });
 }
 
 /* ---------- storage ---------- */
