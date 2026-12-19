@@ -960,15 +960,16 @@ function exportLong() {
 function exportGrid() {
   var p = pupil(); if (!p) return;
   var sessions = pupilSessions(p.id), sounds = reportSounds(p.id);
-  var head = ['Sound', 'Said – status', 'Card – status'];
+  var M = stageMatrix(sounds, sessions), last = sessions.length - 1;
+  var head = ['Sound', 'Stage now'];
   sessions.forEach(function (s) { head.push(fmtUK(s.date) + ' said', fmtUK(s.date) + ' card'); });
   var rows = [head];
   sounds.forEach(function (snd) {
-    var r = [snd.label, STATUS_LABEL[statusFor(p.id, snd.id, 's').st], STATUS_LABEL[statusFor(p.id, snd.id, 'p').st]];
+    var r = [snd.label, last >= 0 ? STAGE_LABEL[M[snd.id][last]] : ''];
     sessions.forEach(function (ses) { var x = ses.results[snd.id] || {}; r.push(isSet(x.s) ? (x.s ? 1 : 0) : '', isSet(x.p) ? (x.p ? 1 : 0) : ''); });
     rows.push(r);
   });
-  var tot = ['Total correct', '', ''];
+  var tot = ['Total correct', ''];
   sessions.forEach(function (ses) { var m = sessionSummary(ses); tot.push(m.c + '/' + m.n, m.pc + '/' + m.pn); });
   rows.push(tot);
   download('speed-sounds_' + safeName(p.name) + '_' + stamp() + '.csv', toCsv(rows), 'text/csv;charset=utf-8');
